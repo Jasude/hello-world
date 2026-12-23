@@ -10,7 +10,7 @@ const assert = require('assert');
   const r = await page.evaluate(() => {
     const out = {games: 0, refills: 0, sevens: 0};
     const ok = (x, m) => { if (!x) throw Error(m); };
-    const fix = (hand, o = {}) => { S = newGame(['A', 'B', 'C'], true); for (const c of hand) { S.players[0].nums.push(c); S.deck[c]--; } Object.assign(S.players[0], o); };
+    const fix = (hand, o = {}) => { S = newGame(['A', 'B', 'C'], true, true); for (const c of hand) { S.players[0].nums.push(c); S.deck[c]--; } Object.assign(S.players[0], o); };
     ok(sum(FULL) === 94, 'deck size');
     fix(['12', '5']); ok(Math.abs(odds(S.players[0]).bust - 15 / 92) < 1e-9, 'bust odds');
     ok(Math.abs(bustIn(S.players[0], 1) - 15 / 92) < 1e-9, 'bustIn 1');
@@ -34,9 +34,15 @@ const assert = require('assert');
     draw('Flip Three'); give(1); draw('1'); draw('2'); ok(who() === 1, 'target flips'); draw('3'); ok(who() === 0, 'back to drawer');
     draw('Freeze'); give(2); ok(S.cur === 0, 'still drawing'); draw('6'); ok(S.players[0].st === 'bust' && S.cur === 1, 'bust passes');
     fix(['5']); S.oneCard = false; stay(); ok(S.cur === 1, 'stay passes'); draw('Freeze'); give(1); ok(S.cur === 2, 'freeze passes');
+    // House Flip 7: that player banks with +15, the others play on
+    fix(['1', '2', '3', '4', '5', '6']); S.oneCard = S.sevenEnds = false; draw('7');
+    ok(S.phase === 'play' && S.cur === 1 && score(S.players[0]) === 43, 'plays on after flip 7');
+    draw('9'); stay(); stay(); ok(S.phase === 'over' && S.players[0].total === 43 && S.players[1].total === 9, 'house flip 7 scores');
+    fix(['1', '2', '3', '4', '5', '6']); S.oneCard = S.sevenEnds = false; draw('Flip Three'); give(0); draw('Freeze'); draw('7');
+    ok(!flip() && ask().card === 'Freeze' && !targets(ask()).includes(0), 'held freeze still given'); give(1); ok(who() === 2, 'next after freeze');
     const count = () => sum(S.deck) + sum(S.gone) + S.asks.length + S.flips.reduce((a, f) => a + f.held.length, 0) + S.players.reduce((a, p) => a + p.nums.length + p.mods.length + p.acts.length + p.sc, 0);
     for (let g = 0; g < 300; g++) {
-      S = newGame(['A', 'B', 'C', 'D'].slice(0, 1 + g % 4), g % 8 > 3);
+      S = newGame(['A', 'B', 'C', 'D'].slice(0, 1 + g % 4), g % 8 > 3, g % 16 > 7);
       for (let k = 0; k < 5000; k++) {
         ok(count() === 94, 'card lost');
         if (S.phase === 'over') { if (S.players.some(p => p.st === 'flip7')) out.sevens++; if (winner()) break; nextRound(); continue; }
