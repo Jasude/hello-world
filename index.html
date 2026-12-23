@@ -59,6 +59,7 @@ dialog h2{font-size:27px;margin-bottom:6px}dialog p{margin:0 0 12px}
 .list{display:grid;gap:8px}.list>button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:54px;text-align:left;width:100%}
 .list>button span{font-size:14px;font-weight:500;text-align:right}
 .hint{font-size:14px}
+.cnt.seat{grid-template-columns:1fr auto 44px 44px 44px;gap:6px}
 .seat b{overflow-wrap:anywhere}
 .rule small{display:block;font-size:14px;font-weight:500}.rule i{flex:none;width:52px;font-style:normal;text-align:center;border-radius:20px;padding:5px 0;background:#fff3}.rule[aria-checked=true] i{background:var(--sun);color:#10292e}
 .mode{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:54px;text-align:left}.mode span{font-size:14px;font-weight:500;text-align:right}
@@ -187,10 +188,29 @@ function endRound() {
   S.asks = []; S.flips = []; S.phase = 'over';
   for (const p of S.players) p.total += p.round = score(p);
 }
+function discard(p) {
+  for (const c of [...p.nums, ...p.mods, ...p.acts]) S.gone[c]++;
+  S.gone['Second Chance'] += p.sc;
+}
+// Anyone can leave except during a Flip Three, whose cards are still being settled.
+const canLeave = () => S.players.length > 1 && !flip() && !S.asks.length;
+function leave(i) {
+  if (!canLeave()) return;
+  const [p] = S.players.splice(i, 1), n = S.players.length, theirTurn = S.cur === i;
+  discard(p); S.msg = `${p.name} left the game`;
+  if (S.cur > i) S.cur--;
+  // The next seat takes over a leaver's start: this round if it is running, the next one if it is over.
+  if (S.first > i) S.first--; else if (S.first === i) S.first = (S.phase === 'over' ? i - 1 + n : i) % n;
+  if (S.phase === 'over') { S.cur = S.first; return; }
+  S.cur %= n;
+  if (!active().length) return endRound();
+  if (!theirTurn) return;
+  const next = from(i % n, q => !S.deal || !q.dealt);
+  if (next >= 0) S.cur = next; else endDeal();
+}
 function nextRound() {
   for (const p of S.players) {
-    for (const c of [...p.nums, ...p.mods, ...p.acts]) S.gone[c]++;
-    S.gone['Second Chance'] += p.sc;
+    discard(p);
     freshHand(p);
   }
   S.round++; S.first = S.cur = (S.first + 1) % S.players.length; S.phase = 'play'; S.msg = ''; S.deal = deals(S);
@@ -252,7 +272,7 @@ const color = c => isNum(c) ? COLORS[c] : MODS.includes(c) ? '#a84300' : '#07606
 const STATUS = {in: 'in', stay: 'stayed', frozen: 'frozen', bust: 'bust', flip7: 'Flip 7!', new: 'just joined'};
 const blank = (names, rules) => ({phase: 'setup', names, ...rulesOf(rules)});
 const turnBtn = () => `<button data-do="rules" id="rules" class="mode"><b>House rules</b><span>${Object.keys(RULES).filter(k => !S[k]).length} of 3 on</span></button><button data-do="plain" id="plain" class="mode"><b>Show</b><span>${plain ? 'Scores only' : 'Scores, odds and card counts'}</span></button>`;
-let sheet = '', guest = {name: '', pts: ''};
+let sheet = '', going = 0, guest = {name: '', pts: ''};
 
 function save() { try { localStorage.setItem('flip7', JSON.stringify({S, plain, past: past.slice(-60)})); } catch {} }
 let timer;
@@ -280,7 +300,7 @@ function setupView() {
   <button class="go" data-do="start" id="start">Start game</button>`;
 }
 function headView() {
-  return `<header><div><b>Round ${S.round}</b>${plain ? '' : `<span>${sum(S.deck)} cards in deck</span>`}</div>
+  return `<header><div><b>Round ${S.round}</b>${plain ? '' : `<span>${sum(S.deck)} in deck</span>`}</div>
   <button data-do="undo" id="undo" ${past.length ? '' : 'disabled'}>Undo</button>${plain ? '' : '<button data-do="deck" id="deck">Deck</button>'}<button data-do="menu" id="menu">Game</button></header>`;
 }
 function playView() {
@@ -311,7 +331,7 @@ function overView() {
   return `<h1 style="font-size:36px">${w ? esc(w.name) + ' wins!' : `Round ${S.round} scores`}</h1>
   <section class="res">${[...S.players].sort((a, b) => b.total - a.total).map(p => `<div><b>${esc(p.name)}</b><span class="num">${p.total}</span><div class="bar"><div style="width:${p.total / top * 100}%"></div></div><small>+${p.round} this round (${STATUS[p.st]})</small></div>`).join('')}</section>
   ${w ? '' : `<p class="note">Once someone reaches ${GOAL}, the highest total wins. Don't reshuffle between rounds.</p>`}
-  <button data-do="seats" id="seats2">Add player or change seats</button>
+  <button data-do="seats" id="seats2">Players joining, leaving or moving</button>
   <button class="go" data-do="${w ? 'again' : 'next'}" id="next">${w ? 'Play again' : 'Next round'}</button>`;
 }
 function drawSheet() {
@@ -322,12 +342,15 @@ function drawSheet() {
       return `<button data-do="give" data-v="${t}"><b>${esc(p.name)}</b><span>${a.card !== 'Freeze' && plain ? score(p) + ' in hand' : a.card === 'Flip Three' ? pct(bustIn(p, 3)) + ' to bust in three' : a.card === 'Freeze' ? 'banks ' + score(p) : pct(odds(p).dup) + ' duplicate risk'}</span></button>`;
     }).join('')}<button data-do="undo">Undo that card</button></div>`;
   else if (sheet === 'deck') h = `<h2>${sum(S.deck)} cards in deck</h2><p>${sum(S.gone)} in the discard pile. If you missed a card, tap − to discard it or + to put it back.</p><div class="list">${CARDS.map((c, i) => `<div class="cnt"><b>${label(c)}</b><span>${S.deck[c]} of ${FULL[c]}</span><button id="m${i}" data-do="less" data-v="${c}" aria-label="Discard one ${label(c)}" ${S.deck[c] && sum(S.deck) > 1 ? '' : 'disabled'}>−</button><button id="a${i}" data-do="more" data-v="${c}" aria-label="Return one ${label(c)}" ${S.gone[c] ? '' : 'disabled'}>+</button></div>`).join('')}<button data-do="shuffle" ${sum(S.gone) ? '' : 'disabled'}><b>Shuffle discards into deck</b></button><button class="go" data-do="close" style="justify-content:center">Done</button></div>`;
-  else if (sheet === 'seats') h = `<h2>Players and seats</h2><p>Turns go down this list, then back to the top. Hands and scores move with the player.</p><div class="list">${S.players.map((p, i) => `<div class="cnt seat"><b>${esc(p.name)}</b><span>${p.total} pts</span><button id="u${i}" data-do="up" data-v="${i}" aria-label="Move ${esc(p.name)} up" ${i ? '' : 'disabled'}>↑</button><button id="d${i}" data-do="down" data-v="${i}" aria-label="Move ${esc(p.name)} down" ${i < S.players.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('')}${canJoin() ? `<label for="g-name"><b>Add a player</b></label><div class="row"><input id="g-name" data-guest="name" maxlength="16" autocomplete="off" placeholder="Name" value="${esc(guest.name)}"><input id="g-pts" data-guest="pts" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Starting points" placeholder="0 pts" value="${esc(guest.pts)}" style="flex:0 0 84px"><button data-do="join" id="join">Add</button></div><span class="hint">They sit last in the list. Use the arrows to move them.</span>` : `<span class="hint">${S.players.length < 18 ? 'New players can join between rounds.' : 'The table is full at 18 players.'}</span>`}<button class="go" data-do="close" style="justify-content:center">Done</button></div>`;
-  else if (sheet === 'rules') h = `<h2>House rules</h2><p>Turn all three off to play by the official rules.</p><div class="list">${Object.entries(RULES).map(([k, [t, d]]) => {
+  else if (sheet === 'seats') h = `<h2>Players and seats</h2><p>Turns go down this list, then back to the top. Hands and scores move with the player. Tap × when someone leaves.</p><div class="list">${S.players.map((p, i) => `<div class="cnt seat"><b>${esc(p.name)}</b><span>${p.total} pts</span><button id="u${i}" data-do="up" data-v="${i}" aria-label="Move ${esc(p.name)} up" ${i ? '' : 'disabled'}>↑</button><button id="d${i}" data-do="down" data-v="${i}" aria-label="Move ${esc(p.name)} down" ${i < S.players.length - 1 ? '' : 'disabled'}>↓</button><button id="x${i}" data-do="ask-leave" data-v="${i}" aria-label="${esc(p.name)} is leaving" ${canLeave() ? '' : 'disabled'}>×</button></div>`).join('')}${flip() ? '<span class="hint">Finish the Flip Three before anyone leaves.</span>' : ''}${canJoin() ? `<label for="g-name"><b>Add a player</b></label><div class="row"><input id="g-name" data-guest="name" maxlength="16" autocomplete="off" placeholder="Name" value="${esc(guest.name)}"><input id="g-pts" data-guest="pts" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Starting points" placeholder="0 pts" value="${esc(guest.pts)}" style="flex:0 0 84px"><button data-do="join" id="join">Add</button></div><span class="hint">They sit last in the list. Use the arrows to move them.</span>` : `<span class="hint">${S.players.length < 18 ? 'New players can join between rounds.' : 'The table is full at 18 players.'}</span>`}<button class="go" data-do="close" style="justify-content:center">Done</button></div>`;
+  else if (sheet === 'leave') {
+    const p = S.players[going], held = p.nums.length + p.mods.length + p.acts.length + p.sc;
+    h = `<h2>${esc(p.name)} is leaving?</h2><p>Their ${p.total} points come off the scoreboard.${held ? ' Put the cards in front of them in the discard pile.' : ''} Undo brings them back.</p><div class="list"><button class="go" data-do="leave" id="leave" style="justify-content:center">Remove ${esc(p.name)}</button><button data-do="seats" style="justify-content:center"><b>Keep playing</b></button></div>`;
+  } else if (sheet === 'rules') h = `<h2>House rules</h2><p>Turn all three off to play by the official rules.</p><div class="list">${Object.entries(RULES).map(([k, [t, d]]) => {
       const moot = k === 'noDeal' && S.oneCard, on = !S[k] && !moot;
       return `<button class="rule" role="switch" aria-checked="${on}" id="r-${k}" data-do="rule" data-v="${k}" ${moot ? 'disabled' : ''}><b>${t}<small>${moot ? 'Already part of one-card turns' : d}</small></b><i>${on ? 'On' : 'Off'}</i></button>`;
     }).join('')}<button class="go" data-do="close" style="justify-content:center">Done</button></div>`;
-  else if (sheet === 'menu') h = `<h2>Game</h2><p>Tap a player's name to give them the turn. Undo steps back one card at a time.</p><div class="list"><button data-do="seats" id="seats"><b>Players and seats</b><span>Add or reorder</span></button>${turnBtn()}<button data-do="again"><b>Restart with same players</b></button><button data-do="setup"><b>New game, change players</b></button><button class="go" data-do="close" style="justify-content:center">Keep playing</button></div>`;
+  else if (sheet === 'menu') h = `<h2>Game</h2><p>Tap a player's name to give them the turn. Undo steps back one card at a time.</p><div class="list"><button data-do="seats" id="seats"><b>Players and seats</b><span>Join, leave or move</span></button>${turnBtn()}<button data-do="again"><b>Restart with same players</b></button><button data-do="setup"><b>New game, change players</b></button><button class="go" data-do="close" style="justify-content:center">Keep playing</button></div>`;
   const y = dlg.scrollTop; dlg.innerHTML = h; 
   if (h && !dlg.open) dlg.showModal(); else if (!h && dlg.open) dlg.close();
   dlg.scrollTop = y;
@@ -346,6 +369,7 @@ const DO = {
   seats: () => { sheet = 'seats'; render(); },
   up: i => act(() => swapSeats(+i, i - 1)), down: i => act(() => swapSeats(+i, +i + 1)),
   nameup: i => { [S.names[i - 1], S.names[i]] = [S.names[i], S.names[i - 1]]; render(); },
+  'ask-leave': i => { going = +i; sheet = 'leave'; render(); }, leave: () => { sheet = 'seats'; act(() => leave(going)); },
   join: () => {
     const name = guest.name.trim() || `Player ${S.players.length + 1}`, pts = Math.min(GOAL - 1, parseInt(guest.pts, 10) || 0);
     guest = {name: '', pts: ''}; act(() => join(name, Math.max(0, pts)));

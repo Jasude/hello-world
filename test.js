@@ -60,11 +60,19 @@ const assert = require('assert');
     join('C', 12); swapSeats(2, 1); nextRound(); ok(S.players[S.cur].name === 'C' && S.deal && canJoin(), 'newcomer is dealt in');
     join('D', 0); draw('1'); draw('2'); draw('3'); ok(S.deal && S.players[S.cur].name === 'A', 'order'); draw('4'); ok(!S.deal && S.players[S.cur].name === 'C', 'all dealt');
     for (let i = 0; i < 4; i++) stay(); ok(S.players.map(p => p.name + p.total).join() === 'A9,C13,B8,D3', S.players.map(p => p.name + p.total).join());
+    // Leaving
+    const who3 = () => S.players[S.cur].name, total = () => sum(S.deck) + sum(S.gone) + S.players.reduce((a, p) => a + p.nums.length + p.mods.length + p.acts.length + p.sc, 0);
+    S = newGame(['A', 'B', 'C']); leave(0); ok(who3() === 'B' && S.deal, 'starter leaves in deal'); draw('5'); leave(1); ok(!S.deal && who3() === 'B', 'last undealt leaves');
+    S = newGame(['A', 'B', 'C']); draw('5'); draw('6'); draw('7'); leave(2); ok(who3() === 'A' && total() === 94, 'later seat leaves'); stay(); leave(1); ok(S.phase === 'over' && S.players[0].total === 5, 'round ends');
+    S = newGame(['A', 'B', 'C']); draw('5'); draw('6'); draw('7'); stay(); leave(1); ok(who3() === 'C', 'on turn leaves'); leave(0); ok(who3() === 'C' && !canLeave(), 'last one stays'); leave(0); ok(S.players.length === 1, 'never empty');
+    S = newGame(['A', 'B', 'C']); draw('5'); draw('6'); draw('7'); stay(); stay(); stay(); leave(0); ok(S.gone['5'] === 1, 'cards discarded'); nextRound(); ok(who3() === 'B', 'next starter after leave'); 
+    S = newGame(['A', 'B']); draw('Flip Three'); give(1); ok(!canLeave(), 'not in flip three');
     const count = () => sum(S.deck) + sum(S.gone) + S.asks.length + S.flips.reduce((a, f) => a + f.held.length, 0) + S.players.reduce((a, p) => a + p.nums.length + p.mods.length + p.acts.length + p.sc, 0);
     for (let g = 0; g < 300; g++) {
       S = newGame(['A', 'B', 'C', 'D'].slice(0, 1 + g % 4), {oneCard: g % 8 > 3, sevenEnds: g % 16 > 7, noDeal: g % 32 > 15});
       for (let k = 0; k < 5000; k++) {
         ok(count() === 94, 'card lost');
+        if (S.players.length > 2 && canLeave() && Math.random() < .002) { leave(Math.random() * S.players.length | 0); continue; }
         if (S.phase === 'over') { if (S.players.some(p => p.st === 'flip7')) out.sevens++; if (winner()) break; nextRound(); continue; }
         if (ask()) { const t = targets(ask()); give(t[Math.random() * t.length | 0]); continue; }
         ok(sum(S.deck) > 0, 'empty deck'); ok(S.players[who()].st === 'in', 'inactive turn');
@@ -112,7 +120,9 @@ const assert = require('assert');
     await page.screenshot({path: d + '/play.png', fullPage: true});
     await card('Flip Three'); await page.screenshot({path: d + '/ask.png'}); await page.tap('dialog [data-v="0"]');
     await card('12'); await page.tap('#stay'); await page.tap('#stay');
-    await page.tap('#seats2'); await page.fill('#g-name', 'Cy <i>'); await page.fill('#g-pts', '25'); await page.screenshot({path: d + '/seats.png'});
+    await page.tap('#seats2'); await page.tap('#x1'); await page.screenshot({path: d + '/leave.png'}); await page.tap('#leave');
+    assert(!(await page.innerText('dialog')).includes('Ben')); await page.tap('[data-do=close]'); await page.tap('#undo'); assert((await page.innerText('.res')).includes('Ben'));
+    await page.setViewportSize({width: 360, height: 700}); await page.tap('#seats2'); assert(await page.evaluate(() => Math.abs($('u1').getBoundingClientRect().top - $('x1').getBoundingClientRect().top) < 1), 'seat row wraps'); await page.fill('#g-name', 'Cy <i>'); await page.fill('#g-pts', '25'); await page.screenshot({path: d + '/seats.png'});
     await page.tap('#join'); assert.equal(await page.inputValue('#g-name'), ''); await page.tap('[data-do=close]');
     assert((await page.innerText('.res')).includes('Cy <i>')); await page.waitForTimeout(2700); await page.screenshot({path: d + '/over.png'});
     await page.tap('#menu'); await page.tap('[data-do=setup]'); await page.screenshot({path: d + '/setup.png'});
