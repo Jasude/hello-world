@@ -42,6 +42,11 @@ const assert = require('assert');
     ok(!flip() && ask().card === 'Freeze' && !targets(ask()).includes(0), 'held freeze still given'); give(1); ok(who() === 2, 'next after freeze');
     fix([]); S.deck['0'] = 0; S.gone['0'] = 1; draw('0'); ok(!S.players[0].nums.length, 'count blocks');
     plain = true; draw('0'); ok(S.players[0].nums.length === 1 && !S.gone['0'], 'scores only never blocks'); plain = false;
+    // Seats: roles follow the player, not the chair
+    fix(['5']); S.oneCard = false; draw('Flip Three'); give(2); draw('Freeze'); swapSeats(2, 1); swapSeats(1, 0);
+    ok(S.players.map(p => p.name).join('') === 'CAB' && who() === 0 && S.cur === 1 && S.first === 1, 'roles move');
+    draw('1'); draw('2'); ok(ask().by === 0, 'asker moves'); give(0); ok(S.cur === 1 && S.players[1].nums[0] === '5', 'hand moves');
+    stay(); ok(S.players[S.cur].name === 'B', 'new order'); stay(); ok(S.phase === 'over', 'over'); nextRound(); ok(S.players[S.cur].name === 'B', 'next starter');
     const count = () => sum(S.deck) + sum(S.gone) + S.asks.length + S.flips.reduce((a, f) => a + f.held.length, 0) + S.players.reduce((a, p) => a + p.nums.length + p.mods.length + p.acts.length + p.sc, 0);
     for (let g = 0; g < 300; g++) {
       S = newGame(['A', 'B', 'C', 'D'].slice(0, 1 + g % 4), g % 8 > 3, g % 16 > 7);
@@ -76,6 +81,10 @@ const assert = require('assert');
   await page.tap('#menu'); await page.tap('#mode'); assert((await page.innerText('#mode')).includes('Keep flipping'));
   await page.tap('[data-do=close]'); await card('2'); assert((await page.innerText('.odds h2')) === 'Ana <b>');
   await page.tap('#undo'); await page.tap('#undo');
+  // Changing seats
+  await page.tap('#menu'); await page.tap('#seats'); await page.tap('#u2');
+  if (process.argv[2]) await page.screenshot({path: process.argv[2] + '/seats.png'});
+  await page.tap('[data-do=close]'); assert((await page.innerText('.players')).replace(/\n/g, ' ').match(/Ana.*Player 3.*Ben/)); await page.tap('#undo');
   // Scores only
   const seen = () => page.innerText('#app');
   const flick = async () => { await page.tap('#menu'); await page.tap('#plain'); await page.tap('[data-do=close]'); };

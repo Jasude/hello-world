@@ -58,6 +58,7 @@ dialog::backdrop{background:#001a20b8}
 dialog h2{font-size:27px;margin-bottom:6px}dialog p{margin:0 0 12px}
 .list{display:grid;gap:8px}.list>button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:54px;text-align:left;width:100%}
 .list>button span{font-size:14px;font-weight:500;text-align:right}
+.seat b{overflow-wrap:anywhere}
 .mode{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:54px;text-align:left}.mode span{font-size:14px;font-weight:500;text-align:right}
 .cnt{display:grid;grid-template-columns:1fr auto 44px 44px;gap:8px;align-items:center}.cnt button{font-size:22px;padding:0}
 #toast{position:fixed;left:16px;right:16px;top:12px;margin:auto;max-width:420px;background:var(--sun);color:#10292e;font-weight:800;text-align:center;padding:12px;border-radius:12px;pointer-events:none}
@@ -160,6 +161,14 @@ function nextRound() {
   S.round++; S.first = S.cur = (S.first + 1) % S.players.length; S.phase = 'play'; S.msg = '';
   refill();
 }
+// Swap two seats; whoever is flipping, choosing or started the round keeps that role.
+function swapSeats(i, j) {
+  const at = k => k === i ? j : k === j ? i : k, P = S.players;
+  [P[i], P[j]] = [P[j], P[i]];
+  S.cur = at(S.cur); S.first = at(S.first); S.msg = '';
+  for (const f of S.flips) { f.p = at(f.p); for (const h of f.held) h.by = at(h.by); }
+  for (const a of S.asks) a.by = at(a.by);
+}
 function winner() {
   const top = Math.max(...S.players.map(p => p.total)), w = S.players.filter(p => p.total === top);
   return top >= GOAL && w.length === 1 ? w[0] : null;
@@ -230,7 +239,7 @@ function render() {
 function setupView() {
   return `<div class="fan" aria-hidden="true">${[3,5,8,7,9,11,12].map((n, i) => `<i style="--k:${i - 3};--c:${COLORS[n]}">${n}</i>`).join('')}</div>
   <h1 style="font-size:38px">Who's playing?</h1><p style="margin:0">List everyone in turn order, starting left of the dealer. Start with a full, shuffled deck.</p>
-  ${S.names.map((n, i) => `<div class="row"><input id="n${i}" data-name="${i}" maxlength="16" autocomplete="off" aria-label="Player ${i + 1} name" placeholder="Player ${i + 1}" value="${esc(n)}"><button data-do="rm" data-v="${i}" aria-label="Remove player ${i + 1}" ${S.names.length < 2 ? 'disabled' : ''}>Remove</button></div>`).join('')}
+  ${S.names.map((n, i) => `<div class="row"><input id="n${i}" data-name="${i}" maxlength="16" autocomplete="off" aria-label="Player ${i + 1} name" placeholder="Player ${i + 1}" value="${esc(n)}"><button data-do="nameup" data-v="${i}" id="nu${i}" aria-label="Move player ${i + 1} up" ${i ? '' : 'disabled'}>↑</button><button data-do="rm" data-v="${i}" aria-label="Remove player ${i + 1}" ${S.names.length < 2 ? 'disabled' : ''}>Remove</button></div>`).join('')}
   <button data-do="add" id="add" ${S.names.length > 17 ? 'disabled' : ''}>Add player</button>
   ${turnBtn()}
   <button class="go" data-do="start" id="start">Start game</button>`;
@@ -277,7 +286,8 @@ function drawSheet() {
       return `<button data-do="give" data-v="${t}"><b>${esc(p.name)}</b><span>${a.card !== 'Freeze' && plain ? score(p) + ' in hand' : a.card === 'Flip Three' ? pct(bustIn(p, 3)) + ' to bust in three' : a.card === 'Freeze' ? 'banks ' + score(p) : pct(odds(p).dup) + ' duplicate risk'}</span></button>`;
     }).join('')}<button data-do="undo">Undo that card</button></div>`;
   else if (sheet === 'deck') h = `<h2>${sum(S.deck)} cards in deck</h2><p>${sum(S.gone)} in the discard pile. If you missed a card, tap − to discard it or + to put it back.</p><div class="list">${CARDS.map((c, i) => `<div class="cnt"><b>${label(c)}</b><span>${S.deck[c]} of ${FULL[c]}</span><button id="m${i}" data-do="less" data-v="${c}" aria-label="Discard one ${label(c)}" ${S.deck[c] && sum(S.deck) > 1 ? '' : 'disabled'}>−</button><button id="a${i}" data-do="more" data-v="${c}" aria-label="Return one ${label(c)}" ${S.gone[c] ? '' : 'disabled'}>+</button></div>`).join('')}<button data-do="shuffle" ${sum(S.gone) ? '' : 'disabled'}><b>Shuffle discards into deck</b></button><button class="go" data-do="close" style="justify-content:center">Done</button></div>`;
-  else if (sheet === 'menu') h = `<h2>Game</h2><p>Tap a player's name to give them the turn. Undo steps back one card at a time.</p><div class="list">${turnBtn()}<button data-do="again"><b>Restart with same players</b></button><button data-do="setup"><b>New game, change players</b></button><button class="go" data-do="close" style="justify-content:center">Keep playing</button></div>`;
+  else if (sheet === 'seats') h = `<h2>Change seats</h2><p>Turns go down this list, then back to the top. Hands and scores move with the player.</p><div class="list">${S.players.map((p, i) => `<div class="cnt seat"><b>${esc(p.name)}</b><span>${p.total} pts</span><button id="u${i}" data-do="up" data-v="${i}" aria-label="Move ${esc(p.name)} up" ${i ? '' : 'disabled'}>↑</button><button id="d${i}" data-do="down" data-v="${i}" aria-label="Move ${esc(p.name)} down" ${i < S.players.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('')}<button class="go" data-do="close" style="justify-content:center">Done</button></div>`;
+  else if (sheet === 'menu') h = `<h2>Game</h2><p>Tap a player's name to give them the turn. Undo steps back one card at a time.</p><div class="list"><button data-do="seats" id="seats"><b>Change seats</b><span>Reorder players</span></button>${turnBtn()}<button data-do="again"><b>Restart with same players</b></button><button data-do="setup"><b>New game, change players</b></button><button class="go" data-do="close" style="justify-content:center">Keep playing</button></div>`;
   const y = dlg.scrollTop; dlg.innerHTML = h; 
   if (h && !dlg.open) dlg.showModal(); else if (!h && dlg.open) dlg.close();
   dlg.scrollTop = y;
@@ -297,6 +307,9 @@ const DO = {
   shuffle: () => act(() => { for (const c of CARDS) { S.deck[c] += S.gone[c]; S.gone[c] = 0; } S.msg = 'Discards shuffled back in'; }),
   again: () => { sheet = ''; act(() => S = newGame(S.players.map(p => p.name), S.oneCard, S.sevenEnds)); },
   setup: () => { sheet = ''; act(() => S = blank(S.players.map(p => p.name), S.oneCard, S.sevenEnds)); },
+  seats: () => { sheet = 'seats'; render(); },
+  up: i => act(() => swapSeats(+i, i - 1)), down: i => act(() => swapSeats(+i, +i + 1)),
+  nameup: i => { [S.names[i - 1], S.names[i]] = [S.names[i], S.names[i - 1]]; render(); },
   add: () => { S.names.push(''); render(); $('n' + (S.names.length - 1)).focus(); },
   rm: i => { S.names.splice(i, 1); render(); },
   mode: () => toggle('oneCard'), seven: () => toggle('sevenEnds'),
