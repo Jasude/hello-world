@@ -10,7 +10,7 @@ const assert = require('assert');
   const r = await page.evaluate(() => {
     const out = {games: 0, refills: 0, sevens: 0};
     const ok = (x, m) => { if (!x) throw Error(m); };
-    const fix = (hand, o = {}) => { S = newGame(['A', 'B', 'C']); for (const c of hand) { S.players[0].nums.push(c); S.deck[c]--; } Object.assign(S.players[0], o); };
+    const fix = (hand, o = {}) => { S = newGame(['A', 'B', 'C'], true); for (const c of hand) { S.players[0].nums.push(c); S.deck[c]--; } Object.assign(S.players[0], o); };
     ok(sum(FULL) === 94, 'deck size');
     fix(['12', '5']); ok(Math.abs(odds(S.players[0]).bust - 15 / 92) < 1e-9, 'bust odds');
     ok(Math.abs(bustIn(S.players[0], 1) - 15 / 92) < 1e-9, 'bustIn 1');
@@ -29,9 +29,14 @@ const assert = require('assert');
     draw('3'); draw('4'); ok(ask().card === 'Freeze' && ask().by === 1, 'freeze after three'); give(0);
     ok(S.players[0].st === 'frozen' && S.cur === 1, 'turn passes on');
     fix(['1', '2', '3', '4', '5', '6']); draw('7'); ok(S.phase === 'over' && S.players[0].total === 43, 'flip 7 bonus');
+    // House turns: keep flipping until stay, bust or freeze
+    fix(['5']); S.oneCard = false; draw('6'); draw('+4'); ok(S.cur === 0, 'keeps turn');
+    draw('Flip Three'); give(1); draw('1'); draw('2'); ok(who() === 1, 'target flips'); draw('3'); ok(who() === 0, 'back to drawer');
+    draw('Freeze'); give(2); ok(S.cur === 0, 'still drawing'); draw('6'); ok(S.players[0].st === 'bust' && S.cur === 1, 'bust passes');
+    fix(['5']); S.oneCard = false; stay(); ok(S.cur === 1, 'stay passes'); draw('Freeze'); give(1); ok(S.cur === 2, 'freeze passes');
     const count = () => sum(S.deck) + sum(S.gone) + S.asks.length + S.flips.reduce((a, f) => a + f.held.length, 0) + S.players.reduce((a, p) => a + p.nums.length + p.mods.length + p.acts.length + p.sc, 0);
     for (let g = 0; g < 300; g++) {
-      S = newGame(['A', 'B', 'C', 'D'].slice(0, 1 + g % 4));
+      S = newGame(['A', 'B', 'C', 'D'].slice(0, 1 + g % 4), g % 8 > 3);
       for (let k = 0; k < 5000; k++) {
         ok(count() === 94, 'card lost');
         if (S.phase === 'over') { if (S.players.some(p => p.st === 'flip7')) out.sevens++; if (winner()) break; nextRound(); continue; }
@@ -47,7 +52,8 @@ const assert = require('assert');
   });
   assert(r.games === 300 && r.refills > 0);
   // Through the interface
-  await page.fill('#n0', 'Ana <b>'); await page.fill('#n1', 'Ben'); await page.tap('#start');
+  await page.fill('#n0', 'Ana <b>'); await page.fill('#n1', 'Ben'); 
+  assert((await page.innerText('#mode')).includes('Keep flipping')); await page.tap('#mode'); await page.tap('#start');
   const card = c => page.tap(`.pad [data-v="${c}"]`);
   for (const c of ['12', '9', '8', '7', '+4', '11']) await card(c);
   await card('Flip Three'); await page.tap('dialog [data-v="1"]');
@@ -59,6 +65,9 @@ const assert = require('assert');
     await page.setViewportSize({width: w, height: 760});
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflow ' + w);
   }
+  await page.tap('#menu'); await page.tap('#mode'); assert((await page.innerText('#mode')).includes('Keep flipping'));
+  await page.tap('[data-do=close]'); await card('2'); assert((await page.innerText('.odds h2')) === 'Ana <b>');
+  await page.tap('#undo'); await page.tap('#undo');
   if (process.argv[2]) {
     const d = process.argv[2]; await page.setViewportSize({width: 390, height: 700});
     await page.screenshot({path: d + '/play.png', fullPage: true});

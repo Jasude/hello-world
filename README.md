@@ -5,6 +5,8 @@ Well, this is my first time trying out github and learning to code, we'll see wh
 ## Flip 7 odds tracker
 `index.html` is a phone web app for the card game Flip 7. One phone tracks the table: tap each card as it is flipped to see the current player's bust chance, the odds of every next card, and running scores to 200.
 
+By default a player keeps flipping until they stay or bust (house rule). The Turns setting switches to the official one card each.
+
 It is a single file with no build step. Open it in any browser. The game in progress is saved on that phone.
 
 Test: `node test.js` (needs Playwright).

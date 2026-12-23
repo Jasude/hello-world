@@ -58,6 +58,7 @@ dialog::backdrop{background:#001a20b8}
 dialog h2{font-size:27px;margin-bottom:6px}dialog p{margin:0 0 12px}
 .list{display:grid;gap:8px}.list>button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:54px;text-align:left;width:100%}
 .list>button span{font-size:14px;font-weight:500;text-align:right}
+.mode{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:54px;text-align:left}.mode span{font-size:14px;font-weight:500;text-align:right}
 .cnt{display:grid;grid-template-columns:1fr auto 44px 44px;gap:8px;align-items:center}.cnt button{font-size:22px;padding:0}
 #toast{position:fixed;left:16px;right:16px;top:12px;margin:auto;max-width:420px;background:var(--sun);color:#10292e;font-weight:800;text-align:center;padding:12px;border-radius:12px;pointer-events:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -83,8 +84,9 @@ const isNum = c => NUMS.includes(c);
 // ---------- Rules ----------
 let S, past = [];
 const freshHand = p => Object.assign(p, {nums: [], mods: [], sc: 0, acts: [], st: 'in', round: 0});
-const newGame = names => ({
-  phase: 'play', round: 1, first: 0, cur: 0, flips: [], asks: [], msg: '',
+// oneCard: official turns, one card each. Otherwise a player keeps flipping until they stay or bust.
+const newGame = (names, oneCard = false) => ({
+  phase: 'play', oneCard, round: 1, first: 0, cur: 0, flips: [], asks: [], msg: '',
   deck: {...FULL}, gone: zero(), players: names.map(name => freshHand({name, total: 0}))
 });
 const active = () => S.players.map((p, i) => i).filter(i => S.players[i].st === 'in');
@@ -131,7 +133,7 @@ function settle() {
   if (S.players.some(p => p.st === 'flip7') || !active().length) return endRound();
   while (ask() && !targets(ask()).length) S.gone[S.asks.shift().card]++;
   if (ask()) { const t = targets(ask()); if (t.length === 1) return give(t[0]); return; }
-  if (!flip()) { const n = S.players.length; do S.cur = (S.cur + 1) % n; while (S.players[S.cur].st !== 'in'); }
+  if (!flip() && (S.oneCard || S.players[S.cur].st !== 'in')) { const n = S.players.length; do S.cur = (S.cur + 1) % n; while (S.players[S.cur].st !== 'in'); }
   refill();
 }
 function refill() {
@@ -199,7 +201,8 @@ const pct = x => x <= 0 ? '0%' : x < .01 ? '<1%' : x > .99 && x < .99999 ? '>99%
 const label = c => c === 'x2' ? '×2' : c;
 const color = c => isNum(c) ? COLORS[c] : MODS.includes(c) ? '#a84300' : '#07606f';
 const STATUS = {in: 'in', stay: 'stayed', frozen: 'frozen', bust: 'bust', flip7: 'Flip 7!'};
-const blank = names => ({phase: 'setup', names});
+const blank = (names, oneCard = false) => ({phase: 'setup', names, oneCard});
+const turnBtn = () => `<button data-do="mode" id="mode" class="mode"><b>Turns</b><span>${S.oneCard ? 'One card each, then pass' : 'Keep flipping until you stay or bust'}</span></button>`;
 let sheet = '';
 
 function save() { try { localStorage.setItem('flip7', JSON.stringify({S, past: past.slice(-60)})); } catch {} }
@@ -224,6 +227,7 @@ function setupView() {
   <h1 style="font-size:38px">Who's playing?</h1><p style="margin:0">List everyone in turn order, starting left of the dealer. Start with a full, shuffled deck.</p>
   ${S.names.map((n, i) => `<div class="row"><input id="n${i}" data-name="${i}" maxlength="16" autocomplete="off" aria-label="Player ${i + 1} name" placeholder="Player ${i + 1}" value="${esc(n)}"><button data-do="rm" data-v="${i}" aria-label="Remove player ${i + 1}" ${S.names.length < 2 ? 'disabled' : ''}>Remove</button></div>`).join('')}
   <button data-do="add" id="add" ${S.names.length > 17 ? 'disabled' : ''}>Add player</button>
+  ${turnBtn()}
   <button class="go" data-do="start" id="start">Start game</button>`;
 }
 function headView() {
@@ -266,7 +270,7 @@ function drawSheet() {
       return `<button data-do="give" data-v="${t}"><b>${esc(p.name)}</b><span>${a.card === 'Flip Three' ? pct(bustIn(p, 3)) + ' to bust in three' : a.card === 'Freeze' ? 'banks ' + score(p) : pct(odds(p).dup) + ' duplicate risk'}</span></button>`;
     }).join('')}<button data-do="undo">Undo that card</button></div>`;
   else if (sheet === 'deck') h = `<h2>${sum(S.deck)} cards in deck</h2><p>${sum(S.gone)} in the discard pile. If you missed a card, tap − to discard it or + to put it back.</p><div class="list">${CARDS.map((c, i) => `<div class="cnt"><b>${label(c)}</b><span>${S.deck[c]} of ${FULL[c]}</span><button id="m${i}" data-do="less" data-v="${c}" aria-label="Discard one ${label(c)}" ${S.deck[c] && sum(S.deck) > 1 ? '' : 'disabled'}>−</button><button id="a${i}" data-do="more" data-v="${c}" aria-label="Return one ${label(c)}" ${S.gone[c] ? '' : 'disabled'}>+</button></div>`).join('')}<button data-do="shuffle" ${sum(S.gone) ? '' : 'disabled'}><b>Shuffle discards into deck</b></button><button class="go" data-do="close" style="justify-content:center">Done</button></div>`;
-  else if (sheet === 'menu') h = `<h2>Game</h2><p>Tap a player's name to give them the turn. Undo steps back one card at a time.</p><div class="list"><button data-do="again"><b>Restart with same players</b></button><button data-do="setup"><b>New game, change players</b></button><button class="go" data-do="close" style="justify-content:center">Keep playing</button></div>`;
+  else if (sheet === 'menu') h = `<h2>Game</h2><p>Tap a player's name to give them the turn. Undo steps back one card at a time.</p><div class="list">${turnBtn()}<button data-do="again"><b>Restart with same players</b></button><button data-do="setup"><b>New game, change players</b></button><button class="go" data-do="close" style="justify-content:center">Keep playing</button></div>`;
   const y = dlg.scrollTop; dlg.innerHTML = h; 
   if (h && !dlg.open) dlg.showModal(); else if (!h && dlg.open) dlg.close();
   dlg.scrollTop = y;
@@ -280,11 +284,12 @@ const DO = {
   deck: () => { sheet = 'deck'; render(); }, menu: () => { sheet = 'menu'; render(); }, close: () => { sheet = ''; render(); },
   less: c => act(() => { S.deck[c]--; S.gone[c]++; S.msg = ''; }), more: c => act(() => { S.deck[c]++; S.gone[c]--; S.msg = ''; }),
   shuffle: () => act(() => { for (const c of CARDS) { S.deck[c] += S.gone[c]; S.gone[c] = 0; } S.msg = 'Discards shuffled back in'; }),
-  again: () => { sheet = ''; act(() => S = newGame(S.players.map(p => p.name))); },
-  setup: () => { sheet = ''; act(() => S = blank(S.players.map(p => p.name))); },
+  again: () => { sheet = ''; act(() => S = newGame(S.players.map(p => p.name), S.oneCard)); },
+  setup: () => { sheet = ''; act(() => S = blank(S.players.map(p => p.name), S.oneCard)); },
   add: () => { S.names.push(''); render(); $('n' + (S.names.length - 1)).focus(); },
   rm: i => { S.names.splice(i, 1); render(); },
-  start: () => { past = []; S = newGame(names()); render(); scrollTo(0, 0); }
+  mode: () => { if (S.phase === 'setup') { S.oneCard = !S.oneCard; render(); } else act(() => { S.oneCard = !S.oneCard; S.msg = ''; }); },
+  start: () => { past = []; S = newGame(names(), S.oneCard); render(); scrollTo(0, 0); }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) DO[b.dataset.do](b.dataset.v); });
 document.addEventListener('input', e => { if (e.target.dataset.name) { S.names[e.target.dataset.name] = e.target.value; save(); } });
