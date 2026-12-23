@@ -10,7 +10,7 @@ const assert = require('assert');
   const r = await page.evaluate(() => {
     const out = {games: 0, refills: 0, sevens: 0};
     const ok = (x, m) => { if (!x) throw Error(m); };
-    const fix = (hand, o = {}) => { S = newGame(['A', 'B', 'C'], true, true); for (const c of hand) { S.players[0].nums.push(c); S.deck[c]--; } Object.assign(S.players[0], o); };
+    const fix = (hand, o = {}) => { S = newGame(['A', 'B', 'C'], {oneCard: true, sevenEnds: true}); for (const c of hand) { S.players[0].nums.push(c); S.deck[c]--; } Object.assign(S.players[0], o); };
     ok(sum(FULL) === 94, 'deck size');
     fix(['12', '5']); ok(Math.abs(odds(S.players[0]).bust - 15 / 92) < 1e-9, 'bust odds');
     ok(Math.abs(bustIn(S.players[0], 1) - 15 / 92) < 1e-9, 'bustIn 1');
@@ -47,15 +47,23 @@ const assert = require('assert');
     ok(S.players.map(p => p.name).join('') === 'CAB' && who() === 0 && S.cur === 1 && S.first === 1, 'roles move');
     draw('1'); draw('2'); ok(ask().by === 0, 'asker moves'); give(0); ok(S.cur === 1 && S.players[1].nums[0] === '5', 'hand moves');
     stay(); ok(S.players[S.cur].name === 'B', 'new order'); stay(); ok(S.phase === 'over', 'over'); nextRound(); ok(S.players[S.cur].name === 'B', 'next starter');
+    // Opening deal: one card each, then full turns from the first player
+    S = newGame(['A', 'B', 'C']); ok(S.deal, 'deal on by default');
+    draw('5'); ok(S.cur === 1, 'deal passes'); draw('Freeze'); give(2); ok(!S.deal && S.cur === 0, 'frozen skipped, deal over');
+    draw('6'); draw('7'); ok(S.cur === 0, 'then keeps flipping'); stay(); ok(S.cur === 1, 'B next'); draw('3'); stay();
+    ok(S.phase === 'over', 'over'); nextRound(); ok(S.deal && S.cur === 1, 'deals each round');
+    draw('Flip Three'); give(2); draw('1'); draw('2'); draw('3'); ok(S.cur === 2 && S.deal, 'flip three target still dealt'); draw('4'); draw('8'); ok(!S.deal && S.cur === 1, 'back to starter');
+    S = newGame(['A', 'B', 'C']); draw('5'); setRule('noDeal'); ok(!S.deal && S.cur === 0, 'off mid-deal'); setRule('noDeal'); ok(!S.deal, 'on waits for next round');
+    S = newGame(['A', 'B']); setRule('noDeal'); ok(!S.deal, 'off before start'); draw('5'); ok(S.cur === 0, 'no deal');
     const count = () => sum(S.deck) + sum(S.gone) + S.asks.length + S.flips.reduce((a, f) => a + f.held.length, 0) + S.players.reduce((a, p) => a + p.nums.length + p.mods.length + p.acts.length + p.sc, 0);
     for (let g = 0; g < 300; g++) {
-      S = newGame(['A', 'B', 'C', 'D'].slice(0, 1 + g % 4), g % 8 > 3, g % 16 > 7);
+      S = newGame(['A', 'B', 'C', 'D'].slice(0, 1 + g % 4), {oneCard: g % 8 > 3, sevenEnds: g % 16 > 7, noDeal: g % 32 > 15});
       for (let k = 0; k < 5000; k++) {
         ok(count() === 94, 'card lost');
         if (S.phase === 'over') { if (S.players.some(p => p.st === 'flip7')) out.sevens++; if (winner()) break; nextRound(); continue; }
         if (ask()) { const t = targets(ask()); give(t[Math.random() * t.length | 0]); continue; }
         ok(sum(S.deck) > 0, 'empty deck'); ok(S.players[who()].st === 'in', 'inactive turn');
-        if (!flip() && score(S.players[S.cur]) > 25) { stay(); continue; }
+        if (!flip() && !S.deal && score(S.players[S.cur]) > 25) { stay(); continue; }
         const d = CARDS.flatMap(c => Array(S.deck[c]).fill(c)); draw(d[Math.random() * d.length | 0]);
         if (S.msg.startsWith('Deck ran')) out.refills++;
       }
@@ -66,7 +74,8 @@ const assert = require('assert');
   assert(r.games === 300 && r.refills > 0);
   // Through the interface
   await page.fill('#n0', 'Ana <b>'); await page.fill('#n1', 'Ben'); 
-  assert((await page.innerText('#mode')).includes('Keep flipping')); await page.tap('#mode'); await page.tap('#start');
+  const rule = async k => { await page.tap('#rules'); await page.tap('#r-' + k); if (process.argv[2]) await page.screenshot({path: process.argv[2] + '/rules.png'}); await page.tap('[data-do=close]'); };
+  assert((await page.innerText('#rules')).includes('3 of 3')); await rule('sevenEnds'); await rule('sevenEnds'); await rule('oneCard'); await page.tap('#start');
   const card = c => page.tap(`.pad [data-v="${c}"]`);
   for (const c of ['12', '9', '8', '7', '+4', '11']) await card(c);
   await card('Flip Three'); await page.tap('dialog [data-v="1"]');
@@ -78,8 +87,7 @@ const assert = require('assert');
     await page.setViewportSize({width: w, height: 760});
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflow ' + w);
   }
-  await page.tap('#menu'); await page.tap('#mode'); assert((await page.innerText('#mode')).includes('Keep flipping'));
-  await page.tap('[data-do=close]'); await card('2'); assert((await page.innerText('.odds h2')) === 'Ana <b>');
+  await page.tap('#menu'); await rule('oneCard'); await card('2'); assert((await page.innerText('.odds h2')) === 'Ana <b>');
   await page.tap('#undo'); await page.tap('#undo');
   // Changing seats
   await page.tap('#menu'); await page.tap('#seats'); await page.tap('#u2');
