@@ -55,6 +55,11 @@ const assert = require('assert');
     draw('Flip Three'); give(2); draw('1'); draw('2'); draw('3'); ok(S.cur === 2 && S.deal, 'flip three target still dealt'); draw('4'); draw('8'); ok(!S.deal && S.cur === 1, 'back to starter');
     S = newGame(['A', 'B', 'C']); draw('5'); setRule('noDeal'); ok(!S.deal && S.cur === 0, 'off mid-deal'); setRule('noDeal'); ok(!S.deal, 'on waits for next round');
     S = newGame(['A', 'B']); setRule('noDeal'); ok(!S.deal, 'off before start'); draw('5'); ok(S.cur === 0, 'no deal');
+    // Joining between rounds
+    S = newGame(['A', 'B']); draw('5'); ok(!canJoin(), 'not mid-round'); draw('6'); stay(); stay(); ok(S.phase === 'over' && canJoin(), 'on scores');
+    join('C', 12); swapSeats(2, 1); nextRound(); ok(S.players[S.cur].name === 'C' && S.deal && canJoin(), 'newcomer is dealt in');
+    join('D', 0); draw('1'); draw('2'); draw('3'); ok(S.deal && S.players[S.cur].name === 'A', 'order'); draw('4'); ok(!S.deal && S.players[S.cur].name === 'C', 'all dealt');
+    for (let i = 0; i < 4; i++) stay(); ok(S.players.map(p => p.name + p.total).join() === 'A9,C13,B8,D3', S.players.map(p => p.name + p.total).join());
     const count = () => sum(S.deck) + sum(S.gone) + S.asks.length + S.flips.reduce((a, f) => a + f.held.length, 0) + S.players.reduce((a, p) => a + p.nums.length + p.mods.length + p.acts.length + p.sc, 0);
     for (let g = 0; g < 300; g++) {
       S = newGame(['A', 'B', 'C', 'D'].slice(0, 1 + g % 4), {oneCard: g % 8 > 3, sevenEnds: g % 16 > 7, noDeal: g % 32 > 15});
@@ -106,7 +111,10 @@ const assert = require('assert');
     const d = process.argv[2]; await page.setViewportSize({width: 390, height: 700});
     await page.screenshot({path: d + '/play.png', fullPage: true});
     await card('Flip Three'); await page.screenshot({path: d + '/ask.png'}); await page.tap('dialog [data-v="0"]');
-    await card('12'); await page.tap('#stay'); await page.tap('#stay'); await page.screenshot({path: d + '/over.png'});
+    await card('12'); await page.tap('#stay'); await page.tap('#stay');
+    await page.tap('#seats2'); await page.fill('#g-name', 'Cy <i>'); await page.fill('#g-pts', '25'); await page.screenshot({path: d + '/seats.png'});
+    await page.tap('#join'); assert.equal(await page.inputValue('#g-name'), ''); await page.tap('[data-do=close]');
+    assert((await page.innerText('.res')).includes('Cy <i>')); await page.waitForTimeout(2700); await page.screenshot({path: d + '/over.png'});
     await page.tap('#menu'); await page.tap('[data-do=setup]'); await page.screenshot({path: d + '/setup.png'});
   }
   assert.deepEqual(errors, []);

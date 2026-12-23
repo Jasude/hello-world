@@ -58,6 +58,7 @@ dialog::backdrop{background:#001a20b8}
 dialog h2{font-size:27px;margin-bottom:6px}dialog p{margin:0 0 12px}
 .list{display:grid;gap:8px}.list>button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:54px;text-align:left;width:100%}
 .list>button span{font-size:14px;font-weight:500;text-align:right}
+.hint{font-size:14px}
 .seat b{overflow-wrap:anywhere}
 .rule small{display:block;font-size:14px;font-weight:500}.rule i{flex:none;width:52px;font-style:normal;text-align:center;border-radius:20px;padding:5px 0;background:#fff3}.rule[aria-checked=true] i{background:var(--sun);color:#10292e}
 .mode{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:54px;text-align:left}.mode span{font-size:14px;font-weight:500;text-align:right}
@@ -162,11 +163,19 @@ function from(i, test = () => true) {
   return -1;
 }
 function endDeal() { S.deal = false; S.cur = from(S.first); }
+const started = () => S.asks.length > 0 || S.players.some(p => p.dealt || p.st !== 'in' || p.sc || p.nums.length + p.mods.length + p.acts.length);
+// New players join between rounds: on the scores screen, or before the round's first card.
+const canJoin = () => S.players.length < 18 && (S.phase === 'over' || !started());
+function join(name, total) {
+  if (!canJoin()) return;
+  const p = freshHand({name, total});
+  if (S.phase === 'over') p.st = 'new';
+  S.players.push(p); S.msg = `${name} joins with ${total} points`;
+}
 function setRule(k) {
   S[k] = !S[k]; S.msg = '';
   if (S.phase !== 'play') return;
-  const started = S.players.some(p => p.dealt || p.st !== 'in' || p.sc || p.nums.length + p.mods.length + p.acts.length);
-  if (!started) S.deal = deals(S); else if (S.deal && !deals(S)) endDeal();
+  if (!started()) S.deal = deals(S); else if (S.deal && !deals(S)) endDeal();
 }
 function refill() {
   if (sum(S.deck)) return;
@@ -240,10 +249,10 @@ const esc = s => String(s).replace(/[&<>"']/g, m => `&#${m.charCodeAt(0)};`);
 const pct = x => x <= 0 ? '0%' : x < .01 ? '<1%' : x > .99 && x < .99999 ? '>99%' : Math.round(x * 100) + '%';
 const label = c => c === 'x2' ? '×2' : c;
 const color = c => isNum(c) ? COLORS[c] : MODS.includes(c) ? '#a84300' : '#07606f';
-const STATUS = {in: 'in', stay: 'stayed', frozen: 'frozen', bust: 'bust', flip7: 'Flip 7!'};
+const STATUS = {in: 'in', stay: 'stayed', frozen: 'frozen', bust: 'bust', flip7: 'Flip 7!', new: 'just joined'};
 const blank = (names, rules) => ({phase: 'setup', names, ...rulesOf(rules)});
 const turnBtn = () => `<button data-do="rules" id="rules" class="mode"><b>House rules</b><span>${Object.keys(RULES).filter(k => !S[k]).length} of 3 on</span></button><button data-do="plain" id="plain" class="mode"><b>Show</b><span>${plain ? 'Scores only' : 'Scores, odds and card counts'}</span></button>`;
-let sheet = '';
+let sheet = '', guest = {name: '', pts: ''};
 
 function save() { try { localStorage.setItem('flip7', JSON.stringify({S, plain, past: past.slice(-60)})); } catch {} }
 let timer;
@@ -302,6 +311,7 @@ function overView() {
   return `<h1 style="font-size:36px">${w ? esc(w.name) + ' wins!' : `Round ${S.round} scores`}</h1>
   <section class="res">${[...S.players].sort((a, b) => b.total - a.total).map(p => `<div><b>${esc(p.name)}</b><span class="num">${p.total}</span><div class="bar"><div style="width:${p.total / top * 100}%"></div></div><small>+${p.round} this round (${STATUS[p.st]})</small></div>`).join('')}</section>
   ${w ? '' : `<p class="note">Once someone reaches ${GOAL}, the highest total wins. Don't reshuffle between rounds.</p>`}
+  <button data-do="seats" id="seats2">Add player or change seats</button>
   <button class="go" data-do="${w ? 'again' : 'next'}" id="next">${w ? 'Play again' : 'Next round'}</button>`;
 }
 function drawSheet() {
@@ -312,12 +322,12 @@ function drawSheet() {
       return `<button data-do="give" data-v="${t}"><b>${esc(p.name)}</b><span>${a.card !== 'Freeze' && plain ? score(p) + ' in hand' : a.card === 'Flip Three' ? pct(bustIn(p, 3)) + ' to bust in three' : a.card === 'Freeze' ? 'banks ' + score(p) : pct(odds(p).dup) + ' duplicate risk'}</span></button>`;
     }).join('')}<button data-do="undo">Undo that card</button></div>`;
   else if (sheet === 'deck') h = `<h2>${sum(S.deck)} cards in deck</h2><p>${sum(S.gone)} in the discard pile. If you missed a card, tap − to discard it or + to put it back.</p><div class="list">${CARDS.map((c, i) => `<div class="cnt"><b>${label(c)}</b><span>${S.deck[c]} of ${FULL[c]}</span><button id="m${i}" data-do="less" data-v="${c}" aria-label="Discard one ${label(c)}" ${S.deck[c] && sum(S.deck) > 1 ? '' : 'disabled'}>−</button><button id="a${i}" data-do="more" data-v="${c}" aria-label="Return one ${label(c)}" ${S.gone[c] ? '' : 'disabled'}>+</button></div>`).join('')}<button data-do="shuffle" ${sum(S.gone) ? '' : 'disabled'}><b>Shuffle discards into deck</b></button><button class="go" data-do="close" style="justify-content:center">Done</button></div>`;
-  else if (sheet === 'seats') h = `<h2>Change seats</h2><p>Turns go down this list, then back to the top. Hands and scores move with the player.</p><div class="list">${S.players.map((p, i) => `<div class="cnt seat"><b>${esc(p.name)}</b><span>${p.total} pts</span><button id="u${i}" data-do="up" data-v="${i}" aria-label="Move ${esc(p.name)} up" ${i ? '' : 'disabled'}>↑</button><button id="d${i}" data-do="down" data-v="${i}" aria-label="Move ${esc(p.name)} down" ${i < S.players.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('')}<button class="go" data-do="close" style="justify-content:center">Done</button></div>`;
+  else if (sheet === 'seats') h = `<h2>Players and seats</h2><p>Turns go down this list, then back to the top. Hands and scores move with the player.</p><div class="list">${S.players.map((p, i) => `<div class="cnt seat"><b>${esc(p.name)}</b><span>${p.total} pts</span><button id="u${i}" data-do="up" data-v="${i}" aria-label="Move ${esc(p.name)} up" ${i ? '' : 'disabled'}>↑</button><button id="d${i}" data-do="down" data-v="${i}" aria-label="Move ${esc(p.name)} down" ${i < S.players.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('')}${canJoin() ? `<label for="g-name"><b>Add a player</b></label><div class="row"><input id="g-name" data-guest="name" maxlength="16" autocomplete="off" placeholder="Name" value="${esc(guest.name)}"><input id="g-pts" data-guest="pts" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Starting points" placeholder="0 pts" value="${esc(guest.pts)}" style="flex:0 0 84px"><button data-do="join" id="join">Add</button></div><span class="hint">They sit last in the list. Use the arrows to move them.</span>` : `<span class="hint">${S.players.length < 18 ? 'New players can join between rounds.' : 'The table is full at 18 players.'}</span>`}<button class="go" data-do="close" style="justify-content:center">Done</button></div>`;
   else if (sheet === 'rules') h = `<h2>House rules</h2><p>Turn all three off to play by the official rules.</p><div class="list">${Object.entries(RULES).map(([k, [t, d]]) => {
       const moot = k === 'noDeal' && S.oneCard, on = !S[k] && !moot;
       return `<button class="rule" role="switch" aria-checked="${on}" id="r-${k}" data-do="rule" data-v="${k}" ${moot ? 'disabled' : ''}><b>${t}<small>${moot ? 'Already part of one-card turns' : d}</small></b><i>${on ? 'On' : 'Off'}</i></button>`;
     }).join('')}<button class="go" data-do="close" style="justify-content:center">Done</button></div>`;
-  else if (sheet === 'menu') h = `<h2>Game</h2><p>Tap a player's name to give them the turn. Undo steps back one card at a time.</p><div class="list"><button data-do="seats" id="seats"><b>Change seats</b><span>Reorder players</span></button>${turnBtn()}<button data-do="again"><b>Restart with same players</b></button><button data-do="setup"><b>New game, change players</b></button><button class="go" data-do="close" style="justify-content:center">Keep playing</button></div>`;
+  else if (sheet === 'menu') h = `<h2>Game</h2><p>Tap a player's name to give them the turn. Undo steps back one card at a time.</p><div class="list"><button data-do="seats" id="seats"><b>Players and seats</b><span>Add or reorder</span></button>${turnBtn()}<button data-do="again"><b>Restart with same players</b></button><button data-do="setup"><b>New game, change players</b></button><button class="go" data-do="close" style="justify-content:center">Keep playing</button></div>`;
   const y = dlg.scrollTop; dlg.innerHTML = h; 
   if (h && !dlg.open) dlg.showModal(); else if (!h && dlg.open) dlg.close();
   dlg.scrollTop = y;
@@ -336,6 +346,10 @@ const DO = {
   seats: () => { sheet = 'seats'; render(); },
   up: i => act(() => swapSeats(+i, i - 1)), down: i => act(() => swapSeats(+i, +i + 1)),
   nameup: i => { [S.names[i - 1], S.names[i]] = [S.names[i], S.names[i - 1]]; render(); },
+  join: () => {
+    const name = guest.name.trim() || `Player ${S.players.length + 1}`, pts = Math.min(GOAL - 1, parseInt(guest.pts, 10) || 0);
+    guest = {name: '', pts: ''}; act(() => join(name, Math.max(0, pts)));
+  },
   add: () => { S.names.push(''); render(); $('n' + (S.names.length - 1)).focus(); },
   rm: i => { S.names.splice(i, 1); render(); },
   rules: () => { sheet = 'rules'; render(); }, rule: k => S.phase === 'setup' ? (setRule(k), render()) : act(() => setRule(k)),
@@ -343,13 +357,16 @@ const DO = {
   start: () => { past = []; S = newGame(names(), S); render(); scrollTo(0, 0); }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) DO[b.dataset.do](b.dataset.v); });
-document.addEventListener('input', e => { if (e.target.dataset.name) { S.names[e.target.dataset.name] = e.target.value; save(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.guest) DO.join(); });
+document.addEventListener('input', e => {
+  if (e.target.dataset.guest) guest[e.target.dataset.guest] = e.target.value;
+  if (e.target.dataset.name) { S.names[e.target.dataset.name] = e.target.value; save(); } });
 
 function boot(d) {
   if (!d?.S) try { d = JSON.parse(localStorage.getItem('flip7')); } catch {}
-  S = d?.S || blank(['', '', '']); past = d?.past || []; plain = !!d?.plain; render();
+  S = d?.S || blank(['', '', '']); past = d?.past || []; plain = !!d?.plain; guest = d?.guest || guest; render();
 }
-window.claude?.hot?.snapshot(() => ({S, plain, past: past.slice(-60)}));
+window.claude?.hot?.snapshot(() => ({S, plain, guest, past: past.slice(-60)}));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);
 </script>
 </body>
