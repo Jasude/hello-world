@@ -40,6 +40,8 @@ const assert = require('assert');
     draw('9'); stay(); stay(); ok(S.phase === 'over' && S.players[0].total === 43 && S.players[1].total === 9, 'house flip 7 scores');
     fix(['1', '2', '3', '4', '5', '6']); S.oneCard = S.sevenEnds = false; draw('Flip Three'); give(0); draw('Freeze'); draw('7');
     ok(!flip() && ask().card === 'Freeze' && !targets(ask()).includes(0), 'held freeze still given'); give(1); ok(who() === 2, 'next after freeze');
+    fix([]); S.deck['0'] = 0; S.gone['0'] = 1; draw('0'); ok(!S.players[0].nums.length, 'count blocks');
+    plain = true; draw('0'); ok(S.players[0].nums.length === 1 && !S.gone['0'], 'scores only never blocks'); plain = false;
     const count = () => sum(S.deck) + sum(S.gone) + S.asks.length + S.flips.reduce((a, f) => a + f.held.length, 0) + S.players.reduce((a, p) => a + p.nums.length + p.mods.length + p.acts.length + p.sc, 0);
     for (let g = 0; g < 300; g++) {
       S = newGame(['A', 'B', 'C', 'D'].slice(0, 1 + g % 4), g % 8 > 3, g % 16 > 7);
@@ -74,6 +76,15 @@ const assert = require('assert');
   await page.tap('#menu'); await page.tap('#mode'); assert((await page.innerText('#mode')).includes('Keep flipping'));
   await page.tap('[data-do=close]'); await card('2'); assert((await page.innerText('.odds h2')) === 'Ana <b>');
   await page.tap('#undo'); await page.tap('#undo');
+  // Scores only
+  const seen = () => page.innerText('#app');
+  const flick = async () => { await page.tap('#menu'); await page.tap('#plain'); await page.tap('[data-do=close]'); };
+  await flick(); const t = await seen();
+  assert(!/%| left|in deck|bust on|averages/.test(t) && /points in hand/.test(t), t); assert(!await page.$('#deck'));
+  await card('Flip Three'); assert(!(await page.innerText('dialog')).includes('%')); await page.tap('dialog [data-do=undo]');
+  await page.reload(); assert.equal(await seen(), t);
+  if (process.argv[2]) await page.screenshot({path: process.argv[2] + '/plain.png', fullPage: true});
+  await flick(); assert(/bust on[^]*averages[^]* left/.test(await seen()));
   if (process.argv[2]) {
     const d = process.argv[2]; await page.setViewportSize({width: 390, height: 700});
     await page.screenshot({path: d + '/play.png', fullPage: true});

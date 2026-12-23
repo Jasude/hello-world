@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Flip 7 odds tracker</title>
-<meta name="claude:search" content="A phone companion for the card game Flip 7. Tap each card as it is flipped and it shows the current player's bust chance, the odds of every card coming next, and running scores to 200. Chunky white playing cards on a teal table. Also called a card counter, bust calculator or score keeper.">
+<meta name="claude:search" content="A phone companion for the card game Flip 7. Tap each card as it is flipped and it shows the current player's bust chance, the odds of every card coming next, and running scores to 200. A scores-only setting hides the odds and card counts. Chunky white playing cards on a teal table. Also called a card counter, bust calculator or score keeper.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -83,6 +83,7 @@ const isNum = c => NUMS.includes(c);
 
 // ---------- Rules ----------
 let S, past = [];
+let plain = false; // scores only: no odds or card counts. Kept apart from the game so Undo leaves it alone
 const freshHand = p => Object.assign(p, {nums: [], mods: [], sc: 0, acts: [], st: 'in', round: 0});
 // oneCard: official turns, one card each. Otherwise a player keeps flipping until they stay or bust.
 // sevenEnds: official Flip 7, which ends the round. Otherwise that player banks with +15 and the rest play on.
@@ -105,7 +106,10 @@ function score(p) {
   return n + (p.nums.length >= 7 ? 15 : 0);
 }
 function draw(c) {
-  if (S.phase !== 'play' || ask() || !S.deck[c]) return;
+  if (S.phase !== 'play' || ask()) return;
+  // With the count hidden, a missed card must never block scoring: take it from the discards.
+  if (plain && !S.deck[c] && S.gone[c]) { S.gone[c]--; S.deck[c]++; }
+  if (!S.deck[c]) return;
   const i = who(), p = S.players[i], f = flip();
   S.deck[c]--; S.msg = '';
   if (isNum(c)) {
@@ -140,7 +144,7 @@ function settle() {
 function refill() {
   if (sum(S.deck)) return;
   for (const c of CARDS) { S.deck[c] += S.gone[c]; S.gone[c] = 0; }
-  S.msg = 'Deck ran out: discards shuffled back in';
+  if (!plain) S.msg = 'Deck ran out: discards shuffled back in';
 }
 function endRound() {
   for (const a of [...S.asks, ...S.flips.flatMap(f => f.held)]) S.gone[a.card]++;
@@ -203,10 +207,10 @@ const label = c => c === 'x2' ? '×2' : c;
 const color = c => isNum(c) ? COLORS[c] : MODS.includes(c) ? '#a84300' : '#07606f';
 const STATUS = {in: 'in', stay: 'stayed', frozen: 'frozen', bust: 'bust', flip7: 'Flip 7!'};
 const blank = (names, oneCard = false, sevenEnds = false) => ({phase: 'setup', names, oneCard, sevenEnds});
-const turnBtn = () => `<button data-do="mode" id="mode" class="mode"><b>Turns</b><span>${S.oneCard ? 'One card each, then pass' : 'Keep flipping until you stay or bust'}</span></button><button data-do="seven" id="seven" class="mode"><b>Flip 7</b><span>${S.sevenEnds ? '+15 and the round ends' : '+15 and the others play on'}</span></button>`;
+const turnBtn = () => `<button data-do="mode" id="mode" class="mode"><b>Turns</b><span>${S.oneCard ? 'One card each, then pass' : 'Keep flipping until you stay or bust'}</span></button><button data-do="seven" id="seven" class="mode"><b>Flip 7</b><span>${S.sevenEnds ? '+15 and the round ends' : '+15 and the others play on'}</span></button><button data-do="plain" id="plain" class="mode"><b>Show</b><span>${plain ? 'Scores only' : 'Scores, odds and card counts'}</span></button>`;
 let sheet = '';
 
-function save() { try { localStorage.setItem('flip7', JSON.stringify({S, past: past.slice(-60)})); } catch {} }
+function save() { try { localStorage.setItem('flip7', JSON.stringify({S, plain, past: past.slice(-60)})); } catch {} }
 let timer;
 function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(timer); timer = setTimeout(() => $('toast').hidden = true, 2600); }
 function act(fn) {
@@ -232,25 +236,27 @@ function setupView() {
   <button class="go" data-do="start" id="start">Start game</button>`;
 }
 function headView() {
-  return `<header><div><b>Round ${S.round}</b><span>${sum(S.deck)} cards in deck</span></div>
-  <button data-do="undo" id="undo" ${past.length ? '' : 'disabled'}>Undo</button><button data-do="deck" id="deck">Deck</button><button data-do="menu" id="menu">Game</button></header>`;
+  return `<header><div><b>Round ${S.round}</b>${plain ? '' : `<span>${sum(S.deck)} cards in deck</span>`}</div>
+  <button data-do="undo" id="undo" ${past.length ? '' : 'disabled'}>Undo</button>${plain ? '' : '<button data-do="deck" id="deck">Deck</button>'}<button data-do="menu" id="menu">Game</button></header>`;
 }
 function playView() {
   const i = who(), p = S.players[i], o = odds(p), f = flip();
   const key = c => {
-    const n = S.deck[c], hot = p.nums.includes(c);
-    return `<button id="c${CARDS.indexOf(c)}" data-do="draw" data-v="${c}" style="--c:${color(c)}" class="${ACTS.includes(c) ? 'act' : ''} ${hot ? 'hot' : ''}" ${n ? '' : 'disabled'} aria-label="${label(c)}, ${pct(n / o.n)}, ${n} left${hot ? ', duplicate' : ''}"><span class="num">${label(c)}</span><em>${pct(n / o.n)}</em>${n} left</button>`;
+    const n = S.deck[c] + (plain ? S.gone[c] : 0), hot = p.nums.includes(c);
+    return `<button id="c${CARDS.indexOf(c)}" data-do="draw" data-v="${c}" style="--c:${color(c)}" class="${ACTS.includes(c) ? 'act' : ''} ${hot ? 'hot' : ''}" ${n ? '' : 'disabled'} aria-label="${label(c)}${plain ? '' : `, ${pct(n / o.n)}, ${n} left`}${hot ? ', duplicate' : ''}"><span class="num">${label(c)}</span>${plain ? '' : `<em>${pct(n / o.n)}</em>${n} left`}</button>`;
   };
   const hand = [...[...p.nums].sort((a, b) => a - b).map(c => `<i style="color:${color(c)}">${c}</i>`), ...p.mods.map(c => `<i style="color:${color(c)}">${label(c)}</i>`), ...(p.sc ? ['<i class="a">Second Chance</i>'] : [])].join('');
   const lines = [];
-  if (p.sc) lines.push(`Second Chance covers a ${pct(o.dup)} duplicate risk`);
-  if (f) lines.push(`${pct(bustIn(p, f.left))} to bust within ${f.left} card${f.left > 1 ? 's' : ''}`);
-  if (o.seven) lines.push(`${pct(o.seven)} to hit Flip 7`);
-  lines.push(f ? `Holding ${o.now} points` : `One more flip averages ${o.ev.toFixed(1)}; staying banks ${o.now}`);
+  if (!plain) {
+    if (p.sc) lines.push(`Second Chance covers a ${pct(o.dup)} duplicate risk`);
+    if (f) lines.push(`${pct(bustIn(p, f.left))} to bust within ${f.left} card${f.left > 1 ? 's' : ''}`);
+    if (o.seven) lines.push(`${pct(o.seven)} to hit Flip 7`);
+    lines.push(f ? `Holding ${o.now} points` : `One more flip averages ${o.ev.toFixed(1)}; staying banks ${o.now}`);
+  }
   return `<div class="players">${S.players.map((q, j) => `<button id="p${j}" data-do="turn" data-v="${j}" aria-pressed="${j === i}" ${q.st !== 'in' || f ? 'aria-disabled="true"' : ''}><b>${esc(q.name)}</b><span>${q.total} pts, ${q.st === 'in' ? score(q) + ' in hand' : STATUS[q.st]}</span></button>`).join('')}</div>
-  <section class="odds"><div><div class="num big">${pct(o.bust)}</div><p>bust on next card</p></div>
+  <section class="odds"><div><div class="num big">${plain ? o.now : pct(o.bust)}</div><p>${plain ? 'points in hand' : 'bust on next card'}</p></div>
   <div><h2>${esc(p.name)}</h2>${lines.map(l => `<p>${l}</p>`).join('')}</div>
-  <div class="bar"><div style="width:${o.bust * 100}%"></div></div>
+  ${plain ? '' : `<div class="bar"><div style="width:${o.bust * 100}%"></div></div>`}
   <div class="hand">${hand || '<span>No cards yet</span>'}</div></section>
   <section class="pad" aria-label="Tap the card that was flipped"><p class="note">${f ? `Flip Three: tap ${f.left} more for ${esc(p.name)}` : `Tap the card ${esc(p.name)} flips`}</p>
   ${[NUMS.slice(0, 7), NUMS.slice(7), MODS, ACTS].map(r => `<div>${r.map(key).join('')}</div>`).join('')}</section>
@@ -268,7 +274,7 @@ function drawSheet() {
   let h = '';
   if (a) h = `<h2>${a.card}</h2><p>${esc(S.players[a.by].name)} picks who gets it.</p><div class="list">${targets(a).map(t => {
       const p = S.players[t];
-      return `<button data-do="give" data-v="${t}"><b>${esc(p.name)}</b><span>${a.card === 'Flip Three' ? pct(bustIn(p, 3)) + ' to bust in three' : a.card === 'Freeze' ? 'banks ' + score(p) : pct(odds(p).dup) + ' duplicate risk'}</span></button>`;
+      return `<button data-do="give" data-v="${t}"><b>${esc(p.name)}</b><span>${a.card !== 'Freeze' && plain ? score(p) + ' in hand' : a.card === 'Flip Three' ? pct(bustIn(p, 3)) + ' to bust in three' : a.card === 'Freeze' ? 'banks ' + score(p) : pct(odds(p).dup) + ' duplicate risk'}</span></button>`;
     }).join('')}<button data-do="undo">Undo that card</button></div>`;
   else if (sheet === 'deck') h = `<h2>${sum(S.deck)} cards in deck</h2><p>${sum(S.gone)} in the discard pile. If you missed a card, tap − to discard it or + to put it back.</p><div class="list">${CARDS.map((c, i) => `<div class="cnt"><b>${label(c)}</b><span>${S.deck[c]} of ${FULL[c]}</span><button id="m${i}" data-do="less" data-v="${c}" aria-label="Discard one ${label(c)}" ${S.deck[c] && sum(S.deck) > 1 ? '' : 'disabled'}>−</button><button id="a${i}" data-do="more" data-v="${c}" aria-label="Return one ${label(c)}" ${S.gone[c] ? '' : 'disabled'}>+</button></div>`).join('')}<button data-do="shuffle" ${sum(S.gone) ? '' : 'disabled'}><b>Shuffle discards into deck</b></button><button class="go" data-do="close" style="justify-content:center">Done</button></div>`;
   else if (sheet === 'menu') h = `<h2>Game</h2><p>Tap a player's name to give them the turn. Undo steps back one card at a time.</p><div class="list">${turnBtn()}<button data-do="again"><b>Restart with same players</b></button><button data-do="setup"><b>New game, change players</b></button><button class="go" data-do="close" style="justify-content:center">Keep playing</button></div>`;
@@ -294,6 +300,7 @@ const DO = {
   add: () => { S.names.push(''); render(); $('n' + (S.names.length - 1)).focus(); },
   rm: i => { S.names.splice(i, 1); render(); },
   mode: () => toggle('oneCard'), seven: () => toggle('sevenEnds'),
+  plain: () => { plain = !plain; render(); },
   start: () => { past = []; S = newGame(names(), S.oneCard, S.sevenEnds); render(); scrollTo(0, 0); }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) DO[b.dataset.do](b.dataset.v); });
@@ -301,9 +308,9 @@ document.addEventListener('input', e => { if (e.target.dataset.name) { S.names[e
 
 function boot(d) {
   if (!d?.S) try { d = JSON.parse(localStorage.getItem('flip7')); } catch {}
-  S = d?.S || blank(['', '', '']); past = d?.past || []; render();
+  S = d?.S || blank(['', '', '']); past = d?.past || []; plain = !!d?.plain; render();
 }
-window.claude?.hot?.snapshot(() => ({S, past: past.slice(-60)}));
+window.claude?.hot?.snapshot(() => ({S, plain, past: past.slice(-60)}));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);
 </script>
 </body>
