@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flip 7 odds tracker</title>
+<meta name="claude:search" content="A phone companion for the card game Flip 7. Tap each card as it is flipped and it shows the current player's bust chance, the odds of every card coming next, and running scores to 200. Chunky white playing cards on a teal table. Also called a card counter, bust calculator or score keeper.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Flip 7 odds">
+<meta name="theme-color" content="#07606f">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito+Sans:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#07606f,#052f38);--deep:light-dark(#054a57,#03222a);--ink:#fff;--card:light-dark(#fff,#e9f3f3);--cink:#10292e;--sun:#ffd23f;--red:#d4263a;--pink:#ffd3d6}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.35 "Nunito Sans",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{border:0;border-radius:12px;min-height:44px;cursor:pointer;touch-action:manipulation;background:var(--deep);padding:0 14px;font-weight:700}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+h1,h2,.num{font-family:"Lilita One","Arial Black",sans-serif;font-weight:400;line-height:1.05;margin:0}
+main{min-height:100%;max-width:600px;margin:auto;padding:10px 16px 14px;display:flex;flex-direction:column;gap:10px}
+header{display:flex;align-items:center;gap:8px}
+header div{flex:1}header b{font:400 21px/1.1 "Lilita One",sans-serif;display:block}header span{font-size:14px}
+.go{background:var(--sun);color:#10292e;width:100%;min-height:56px;font-size:18px;font-weight:800}
+.players{display:flex;gap:8px;overflow-x:auto;margin-inline:-16px;padding:4px 16px;scrollbar-width:none}
+.players button{flex:1 0 auto;max-width:190px;min-height:52px;text-align:left;line-height:1.2;padding:6px 12px}
+.players b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.players span{font-size:13px;font-weight:500}
+.players [aria-pressed=true]{background:var(--card);color:var(--cink)}
+.odds{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-items:center}
+.odds h2{font-size:26px;overflow-wrap:anywhere}
+.big{font-size:68px;line-height:.95}
+.odds p{margin:0;font-size:15px}
+.hand{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px;min-height:40px;align-items:center}
+.hand i{font:400 20px/38px "Lilita One",sans-serif;background:var(--card);color:var(--cink);border-radius:7px;min-width:31px;padding:0 6px;text-align:center}
+.hand .a{font-size:15px;background:var(--sun)}
+.bar{grid-column:1/-1;height:14px;border-radius:7px;background:var(--card);overflow:hidden}.bar div{height:100%;background:var(--red);transition:width .25s}
+.pad{display:grid;gap:7px;flex:1;align-content:end}
+.pad>div{display:flex;gap:6px}
+.pad button{flex:1 1 0;padding:7px 0 6px;min-height:76px;background:var(--card);color:var(--cink);border-radius:9px;box-shadow:0 3px 0 #0004;font-size:13px;line-height:1.2;font-weight:700}
+.pad button:active{transform:translateY(2px);box-shadow:none}
+.pad .num{display:block;font-size:27px;color:var(--c)}
+.pad .act{min-height:66px}.pad .act .num{font-size:19px}
+.pad .hot{background:var(--red);color:#fff}.pad .hot .num{color:#fff}
+.pad em{display:block;font-style:normal;font-weight:800;font-size:15px}
+.note{margin:0;text-align:center;font-size:15px}
+.res{display:grid;gap:14px;flex:1;align-content:start}.res>div{display:grid;grid-template-columns:1fr auto;gap:3px 10px;align-items:end}
+.res b{font-size:18px;overflow-wrap:anywhere}.res .num{font-size:30px}.res small{font-size:14px;grid-column:1/-1}
+.res .bar div{background:var(--sun)}.res .bar{background:var(--deep)}
+.row{display:flex;gap:8px}.row input{flex:1;height:50px;border:0;border-radius:12px;background:var(--card);color:var(--cink);padding:0 14px;font-weight:700;font-size:17px}
+.fan{display:flex;justify-content:center;padding:26px 0 22px}
+.fan i{font:400 46px/108px "Lilita One",sans-serif;width:78px;height:114px;text-align:center;border-radius:12px;background:var(--card);color:var(--c);margin:0 -13px;box-shadow:-3px 4px 0 #0003;transform:rotate(calc(var(--k)*8deg)) translateY(calc(var(--k)*var(--k)*3px))}
+dialog{border:0;border-radius:20px;background:var(--bg);color:var(--ink);width:min(440px,calc(100% - 24px));max-height:88%;padding:20px;box-shadow:0 0 0 2px #fff3}
+dialog::backdrop{background:#001a20b8}
+dialog h2{font-size:27px;margin-bottom:6px}dialog p{margin:0 0 12px}
+.list{display:grid;gap:8px}.list>button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:54px;text-align:left;width:100%}
+.list>button span{font-size:14px;font-weight:500;text-align:right}
+.cnt{display:grid;grid-template-columns:1fr auto 44px 44px;gap:8px;align-items:center}.cnt button{font-size:22px;padding:0}
+#toast{position:fixed;left:16px;right:16px;top:12px;margin:auto;max-width:420px;background:var(--sun);color:#10292e;font-weight:800;text-align:center;padding:12px;border-radius:12px;pointer-events:none}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+// ---------- Cards: 94 in the deck ----------
+const NUMS = [0,1,2,3,4,5,6,7,8,9,10,11,12].map(String);
+const MODS = ['+2','+4','+6','+8','+10','x2'];
+const ACTS = ['Freeze','Flip Three','Second Chance'];
+const CARDS = [...NUMS, ...MODS, ...ACTS];
+const FULL = Object.fromEntries(CARDS.map(c => [c, NUMS.includes(c) ? Math.max(1, +c) : MODS.includes(c) ? 1 : 3]));
+const COLORS = ['#5b6b70','#7a5c2e','#8a7a00','#b3266b','#0b7a75','#1f7a3d','#7b2fa0','#a8483f','#3f6f1f','#c04a00','#b81f2d','#2456b8','#4a3fb0'];
+const GOAL = 200;
+const zero = () => Object.fromEntries(CARDS.map(c => [c, 0]));
+const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+const isNum = c => NUMS.includes(c);
+
+// ---------- Rules ----------
+let S, past = [];
+const freshHand = p => Object.assign(p, {nums: [], mods: [], sc: 0, acts: [], st: 'in', round: 0});
+const newGame = names => ({
+  phase: 'play', round: 1, first: 0, cur: 0, flips: [], asks: [], msg: '',
+  deck: {...FULL}, gone: zero(), players: names.map(name => freshHand({name, total: 0}))
+});
+const active = () => S.players.map((p, i) => i).filter(i => S.players[i].st === 'in');
+const flip = () => S.flips[S.flips.length - 1];
+const who = () => flip() ? flip().p : S.cur;
+// The choice the table must make now: a spare Second Chance at once, other actions after any Flip Three.
+const ask = () => S.asks[0] && (S.asks[0].card === 'Second Chance' || !flip()) ? S.asks[0] : null;
+const targets = a => active().filter(i => a.card !== 'Second Chance' || !S.players[i].sc);
+
+function score(p) {
+  if (p.st === 'bust') return 0;
+  let n = p.nums.reduce((a, c) => a + +c, 0);
+  if (p.mods.includes('x2')) n *= 2;
+  for (const m of p.mods) if (m !== 'x2') n += +m;
+  return n + (p.nums.length >= 7 ? 15 : 0);
+}
+function draw(c) {
+  if (S.phase !== 'play' || ask() || !S.deck[c]) return;
+  const i = who(), p = S.players[i], f = flip();
+  S.deck[c]--; S.msg = '';
+  if (isNum(c)) {
+    if (!p.nums.includes(c)) { p.nums.push(c); if (p.nums.length === 7) p.st = 'flip7'; }
+    else if (p.sc) { p.sc = 0; S.gone[c]++; S.gone['Second Chance']++; S.msg = `Second Chance saved ${p.name} from a second ${c}`; }
+    else { p.nums.push(c); p.st = 'bust'; S.msg = `${p.name} busts on a second ${c}`; }
+  } else if (MODS.includes(c)) p.mods.push(c);
+  else if (c === 'Second Chance') { if (p.sc) S.asks.unshift({card: c, by: i}); else p.sc = 1; }
+  else if (f) f.held.push({card: c, by: i});
+  else S.asks.push({card: c, by: i});
+  if (f) {
+    f.left--;
+    if (p.st !== 'in') { f.held.forEach(h => S.gone[h.card]++); S.flips.pop(); }
+    else if (!f.left) { S.flips.pop(); S.asks.push(...f.held); }
+  }
+  settle();
+}
+function give(t) {
+  const a = S.asks.shift(), p = S.players[t];
+  if (a.card === 'Second Chance') p.sc = 1;
+  else { p.acts.push(a.card); if (a.card === 'Freeze') p.st = 'frozen'; else S.flips.push({p: t, left: 3, held: []}); }
+  settle();
+}
+function stay() { S.players[S.cur].st = 'stay'; S.msg = ''; settle(); }
+function settle() {
+  if (S.players.some(p => p.st === 'flip7') || !active().length) return endRound();
+  while (ask() && !targets(ask()).length) S.gone[S.asks.shift().card]++;
+  if (ask()) { const t = targets(ask()); if (t.length === 1) return give(t[0]); return; }
+  if (!flip()) { const n = S.players.length; do S.cur = (S.cur + 1) % n; while (S.players[S.cur].st !== 'in'); }
+  refill();
+}
+function refill() {
+  if (sum(S.deck)) return;
+  for (const c of CARDS) { S.deck[c] += S.gone[c]; S.gone[c] = 0; }
+  S.msg = 'Deck ran out: discards shuffled back in';
+}
+function endRound() {
+  for (const a of [...S.asks, ...S.flips.flatMap(f => f.held)]) S.gone[a.card]++;
+  S.asks = []; S.flips = []; S.phase = 'over';
+  for (const p of S.players) p.total += p.round = score(p);
+}
+function nextRound() {
+  for (const p of S.players) {
+    for (const c of [...p.nums, ...p.mods, ...p.acts]) S.gone[c]++;
+    S.gone['Second Chance'] += p.sc;
+    freshHand(p);
+  }
+  S.round++; S.first = S.cur = (S.first + 1) % S.players.length; S.phase = 'play'; S.msg = '';
+  refill();
+}
+function winner() {
+  const top = Math.max(...S.players.map(p => p.total)), w = S.players.filter(p => p.total === top);
+  return top >= GOAL && w.length === 1 ? w[0] : null;
+}
+
+// ---------- Odds ----------
+function odds(p) {
+  const n = sum(S.deck), now = score(p);
+  let dup = 0, seven = 0, ev = 0;
+  for (const c of CARDS) {
+    const q = S.deck[c] / n; let next = now;
+    if (isNum(c)) {
+      if (p.nums.includes(c)) { dup += q; if (!p.sc) next = 0; }
+      else { if (p.nums.length === 6) seven += q; next = score({...p, nums: [...p.nums, c]}); }
+    } else if (MODS.includes(c)) next = score({...p, mods: [...p.mods, c]});
+    ev += q * next;
+  }
+  return {n, dup, bust: p.sc ? 0 : dup, seven, ev, now};
+}
+// Exact chance of busting somewhere in the next k cards.
+function bustIn(p, k) {
+  const deck = {...S.deck}, gone = {...S.gone}, has = new Set(p.nums);
+  const go = (d, k, sc) => {
+    let n = sum(d); if (!n) { d = gone; n = sum(d); }
+    if (!k || !n || has.size >= 7) return 0;
+    let r = 0;
+    for (const c of CARDS) {
+      const m = d[c]; if (!m) continue;
+      let s = sc, add = false;
+      if (isNum(c)) { if (has.has(c)) { if (!sc) { r += m / n; continue; } s = 0; } else has.add(c), add = true; }
+      else if (c === 'Second Chance') s = 1;
+      if (k > 1) { d[c]--; r += m / n * go(d, k - 1, s); d[c]++; }
+      if (add) has.delete(c);
+    }
+    return r;
+  };
+  return go(deck, k, p.sc);
+}
+
+// ---------- Screen ----------
+const $ = id => document.getElementById(id), app = $('app'), dlg = $('dlg');
+const esc = s => String(s).replace(/[&<>"']/g, m => `&#${m.charCodeAt(0)};`);
+const pct = x => x <= 0 ? '0%' : x < .01 ? '<1%' : x > .99 && x < .99999 ? '>99%' : Math.round(x * 100) + '%';
+const label = c => c === 'x2' ? '×2' : c;
+const color = c => isNum(c) ? COLORS[c] : MODS.includes(c) ? '#a84300' : '#07606f';
+const STATUS = {in: 'in', stay: 'stayed', frozen: 'frozen', bust: 'bust', flip7: 'Flip 7!'};
+const blank = names => ({phase: 'setup', names});
+let sheet = '';
+
+function save() { try { localStorage.setItem('flip7', JSON.stringify({S, past: past.slice(-60)})); } catch {} }
+let timer;
+function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(timer); timer = setTimeout(() => $('toast').hidden = true, 2600); }
+function act(fn) {
+  past.push(JSON.stringify(S)); if (past.length > 200) past.shift();
+  fn(); render(); $('toast').hidden = true; if (S.msg) toast(S.msg);
+}
+function undo() { if (past.length) { S = JSON.parse(past.pop()); $('toast').hidden = true; render(); } }
+
+function render() {
+  const f = document.activeElement?.id;
+  app.innerHTML = S.phase === 'setup' ? setupView() : headView() + (S.phase === 'over' ? overView() : playView());
+  drawSheet(); save();
+  if (f && $(f) && document.activeElement !== $(f)) $(f).focus({preventScroll: true});
+  const on = app.querySelector('.players [aria-pressed=true]');
+  if (on) on.parentNode.scrollLeft = on.offsetLeft - 60;
+}
+function setupView() {
+  return `<div class="fan" aria-hidden="true">${[3,5,8,7,9,11,12].map((n, i) => `<i style="--k:${i - 3};--c:${COLORS[n]}">${n}</i>`).join('')}</div>
+  <h1 style="font-size:38px">Who's playing?</h1><p style="margin:0">List everyone in turn order, starting left of the dealer. Start with a full, shuffled deck.</p>
+  ${S.names.map((n, i) => `<div class="row"><input id="n${i}" data-name="${i}" maxlength="16" autocomplete="off" aria-label="Player ${i + 1} name" placeholder="Player ${i + 1}" value="${esc(n)}"><button data-do="rm" data-v="${i}" aria-label="Remove player ${i + 1}" ${S.names.length < 2 ? 'disabled' : ''}>Remove</button></div>`).join('')}
+  <button data-do="add" id="add" ${S.names.length > 17 ? 'disabled' : ''}>Add player</button>
+  <button class="go" data-do="start" id="start">Start game</button>`;
+}
+function headView() {
+  return `<header><div><b>Round ${S.round}</b><span>${sum(S.deck)} cards in deck</span></div>
+  <button data-do="undo" id="undo" ${past.length ? '' : 'disabled'}>Undo</button><button data-do="deck" id="deck">Deck</button><button data-do="menu" id="menu">Game</button></header>`;
+}
+function playView() {
+  const i = who(), p = S.players[i], o = odds(p), f = flip();
+  const key = c => {
+    const n = S.deck[c], hot = p.nums.includes(c);
+    return `<button id="c${CARDS.indexOf(c)}" data-do="draw" data-v="${c}" style="--c:${color(c)}" class="${ACTS.includes(c) ? 'act' : ''} ${hot ? 'hot' : ''}" ${n ? '' : 'disabled'} aria-label="${label(c)}, ${pct(n / o.n)}, ${n} left${hot ? ', duplicate' : ''}"><span class="num">${label(c)}</span><em>${pct(n / o.n)}</em>${n} left</button>`;
+  };
+  const hand = [...[...p.nums].sort((a, b) => a - b).map(c => `<i style="color:${color(c)}">${c}</i>`), ...p.mods.map(c => `<i style="color:${color(c)}">${label(c)}</i>`), ...(p.sc ? ['<i class="a">Second Chance</i>'] : [])].join('');
+  const lines = [];
+  if (p.sc) lines.push(`Second Chance covers a ${pct(o.dup)} duplicate risk`);
+  if (f) lines.push(`${pct(bustIn(p, f.left))} to bust within ${f.left} card${f.left > 1 ? 's' : ''}`);
+  if (o.seven) lines.push(`${pct(o.seven)} to hit Flip 7`);
+  lines.push(f ? `Holding ${o.now} points` : `One more flip averages ${o.ev.toFixed(1)}; staying banks ${o.now}`);
+  return `<div class="players">${S.players.map((q, j) => `<button id="p${j}" data-do="turn" data-v="${j}" aria-pressed="${j === i}" ${q.st !== 'in' || f ? 'aria-disabled="true"' : ''}><b>${esc(q.name)}</b><span>${q.total} pts, ${q.st === 'in' ? score(q) + ' in hand' : STATUS[q.st]}</span></button>`).join('')}</div>
+  <section class="odds"><div><div class="num big">${pct(o.bust)}</div><p>bust on next card</p></div>
+  <div><h2>${esc(p.name)}</h2>${lines.map(l => `<p>${l}</p>`).join('')}</div>
+  <div class="bar"><div style="width:${o.bust * 100}%"></div></div>
+  <div class="hand">${hand || '<span>No cards yet</span>'}</div></section>
+  <section class="pad" aria-label="Tap the card that was flipped"><p class="note">${f ? `Flip Three: tap ${f.left} more for ${esc(p.name)}` : `Tap the card ${esc(p.name)} flips`}</p>
+  ${[NUMS.slice(0, 7), NUMS.slice(7), MODS, ACTS].map(r => `<div>${r.map(key).join('')}</div>`).join('')}</section>
+  <button class="go" data-do="stay" id="stay" ${f || !(p.nums.length + p.mods.length) ? 'disabled' : ''}>Stay and bank ${o.now}</button>`;
+}
+function overView() {
+  const w = winner(), top = Math.max(GOAL, ...S.players.map(p => p.total));
+  return `<h1 style="font-size:36px">${w ? esc(w.name) + ' wins!' : `Round ${S.round} scores`}</h1>
+  <section class="res">${[...S.players].sort((a, b) => b.total - a.total).map(p => `<div><b>${esc(p.name)}</b><span class="num">${p.total}</span><div class="bar"><div style="width:${p.total / top * 100}%"></div></div><small>+${p.round} this round (${STATUS[p.st]})</small></div>`).join('')}</section>
+  ${w ? '' : `<p class="note">Once someone reaches ${GOAL}, the highest total wins. Don't reshuffle between rounds.</p>`}
+  <button class="go" data-do="${w ? 'again' : 'next'}" id="next">${w ? 'Play again' : 'Next round'}</button>`;
+}
+function drawSheet() {
+  const a = S.phase === 'play' && ask();
+  let h = '';
+  if (a) h = `<h2>${a.card}</h2><p>${esc(S.players[a.by].name)} picks who gets it.</p><div class="list">${targets(a).map(t => {
+      const p = S.players[t];
+      return `<button data-do="give" data-v="${t}"><b>${esc(p.name)}</b><span>${a.card === 'Flip Three' ? pct(bustIn(p, 3)) + ' to bust in three' : a.card === 'Freeze' ? 'banks ' + score(p) : pct(odds(p).dup) + ' duplicate risk'}</span></button>`;
+    }).join('')}<button data-do="undo">Undo that card</button></div>`;
+  else if (sheet === 'deck') h = `<h2>${sum(S.deck)} cards in deck</h2><p>${sum(S.gone)} in the discard pile. If you missed a card, tap − to discard it or + to put it back.</p><div class="list">${CARDS.map((c, i) => `<div class="cnt"><b>${label(c)}</b><span>${S.deck[c]} of ${FULL[c]}</span><button id="m${i}" data-do="less" data-v="${c}" aria-label="Discard one ${label(c)}" ${S.deck[c] && sum(S.deck) > 1 ? '' : 'disabled'}>−</button><button id="a${i}" data-do="more" data-v="${c}" aria-label="Return one ${label(c)}" ${S.gone[c] ? '' : 'disabled'}>+</button></div>`).join('')}<button data-do="shuffle" ${sum(S.gone) ? '' : 'disabled'}><b>Shuffle discards into deck</b></button><button class="go" data-do="close" style="justify-content:center">Done</button></div>`;
+  else if (sheet === 'menu') h = `<h2>Game</h2><p>Tap a player's name to give them the turn. Undo steps back one card at a time.</p><div class="list"><button data-do="again"><b>Restart with same players</b></button><button data-do="setup"><b>New game, change players</b></button><button class="go" data-do="close" style="justify-content:center">Keep playing</button></div>`;
+  const y = dlg.scrollTop; dlg.innerHTML = h; 
+  if (h && !dlg.open) dlg.showModal(); else if (!h && dlg.open) dlg.close();
+  dlg.scrollTop = y;
+}
+dlg.addEventListener('cancel', e => { e.preventDefault(); if (sheet) { sheet = ''; render(); } });
+
+const names = () => S.names.map((n, i) => n.trim() || `Player ${i + 1}`);
+const DO = {
+  undo, draw: c => act(() => draw(c)), give: t => act(() => give(+t)), stay: () => act(stay), next: () => act(nextRound),
+  turn: j => { if (S.players[j].st === 'in' && !flip() && +j !== S.cur) act(() => { S.cur = +j; S.msg = ''; }); },
+  deck: () => { sheet = 'deck'; render(); }, menu: () => { sheet = 'menu'; render(); }, close: () => { sheet = ''; render(); },
+  less: c => act(() => { S.deck[c]--; S.gone[c]++; S.msg = ''; }), more: c => act(() => { S.deck[c]++; S.gone[c]--; S.msg = ''; }),
+  shuffle: () => act(() => { for (const c of CARDS) { S.deck[c] += S.gone[c]; S.gone[c] = 0; } S.msg = 'Discards shuffled back in'; }),
+  again: () => { sheet = ''; act(() => S = newGame(S.players.map(p => p.name))); },
+  setup: () => { sheet = ''; act(() => S = blank(S.players.map(p => p.name))); },
+  add: () => { S.names.push(''); render(); $('n' + (S.names.length - 1)).focus(); },
+  rm: i => { S.names.splice(i, 1); render(); },
+  start: () => { past = []; S = newGame(names()); render(); scrollTo(0, 0); }
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) DO[b.dataset.do](b.dataset.v); });
+document.addEventListener('input', e => { if (e.target.dataset.name) { S.names[e.target.dataset.name] = e.target.value; save(); } });
+
+function boot(d) {
+  if (!d?.S) try { d = JSON.parse(localStorage.getItem('flip7')); } catch {}
+  S = d?.S || blank(['', '', '']); past = d?.past || []; render();
+}
+window.claude?.hot?.snapshot(() => ({S, past: past.slice(-60)}));
+if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);
+</script>
+</body>
+</html>

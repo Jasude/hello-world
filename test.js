@@ -1,0 +1,71 @@
+// Plays random games in a real browser and checks the rules and odds.
+const { chromium, devices } = require('playwright');
+const assert = require('assert');
+(async () => {
+  const b = await chromium.launch();
+  const page = await (await b.newContext(devices['iPhone 13'])).newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('file://' + __dirname + '/index.html');
+  const r = await page.evaluate(() => {
+    const out = {games: 0, refills: 0, sevens: 0};
+    const ok = (x, m) => { if (!x) throw Error(m); };
+    const fix = (hand, o = {}) => { S = newGame(['A', 'B', 'C']); for (const c of hand) { S.players[0].nums.push(c); S.deck[c]--; } Object.assign(S.players[0], o); };
+    ok(sum(FULL) === 94, 'deck size');
+    fix(['12', '5']); ok(Math.abs(odds(S.players[0]).bust - 15 / 92) < 1e-9, 'bust odds');
+    ok(Math.abs(bustIn(S.players[0], 1) - 15 / 92) < 1e-9, 'bustIn 1');
+    ok(score({nums: ['12', '5'], mods: ['x2', '+4'], st: 'in'}) === 38, 'score');
+    // three-card odds against simulation
+    let hits = 0; const T = 60000, bag = CARDS.flatMap(c => Array(S.deck[c]).fill(c));
+    for (let t = 0; t < T; t++) {
+      const d = [...bag], h = new Set(['12', '5']); let sc = 0;
+      for (let k = 0; k < 3; k++) { const c = d.splice(Math.random() * d.length | 0, 1)[0];
+        if (c === 'Second Chance') sc = 1; else if (isNum(c)) { if (!h.has(c)) h.add(c); else if (sc) sc = 0; else { hits++; break; } } }
+    }
+    ok(Math.abs(hits / T - bustIn(S.players[0], 3)) < .01, 'bustIn 3');
+    fix(['5']); S.players[0].sc = 1; S.deck['Second Chance']--; draw('5');
+    ok(S.players[0].st === 'in' && !S.players[0].sc && S.cur === 1, 'second chance');
+    fix(['5']); draw('Flip Three'); ok(ask(), 'ask'); give(1); draw('Freeze'); ok(!ask() && who() === 1, 'freeze held');
+    draw('3'); draw('4'); ok(ask().card === 'Freeze' && ask().by === 1, 'freeze after three'); give(0);
+    ok(S.players[0].st === 'frozen' && S.cur === 1, 'turn passes on');
+    fix(['1', '2', '3', '4', '5', '6']); draw('7'); ok(S.phase === 'over' && S.players[0].total === 43, 'flip 7 bonus');
+    const count = () => sum(S.deck) + sum(S.gone) + S.asks.length + S.flips.reduce((a, f) => a + f.held.length, 0) + S.players.reduce((a, p) => a + p.nums.length + p.mods.length + p.acts.length + p.sc, 0);
+    for (let g = 0; g < 300; g++) {
+      S = newGame(['A', 'B', 'C', 'D'].slice(0, 1 + g % 4));
+      for (let k = 0; k < 5000; k++) {
+        ok(count() === 94, 'card lost');
+        if (S.phase === 'over') { if (S.players.some(p => p.st === 'flip7')) out.sevens++; if (winner()) break; nextRound(); continue; }
+        if (ask()) { const t = targets(ask()); give(t[Math.random() * t.length | 0]); continue; }
+        ok(sum(S.deck) > 0, 'empty deck'); ok(S.players[who()].st === 'in', 'inactive turn');
+        if (!flip() && score(S.players[S.cur]) > 25) { stay(); continue; }
+        const d = CARDS.flatMap(c => Array(S.deck[c]).fill(c)); draw(d[Math.random() * d.length | 0]);
+        if (S.msg.startsWith('Deck ran')) out.refills++;
+      }
+      ok(winner(), 'game never ended'); out.games++;
+    }
+    S = blank(['', '', '']); past = []; render(); return out;
+  });
+  assert(r.games === 300 && r.refills > 0);
+  // Through the interface
+  await page.fill('#n0', 'Ana <b>'); await page.fill('#n1', 'Ben'); await page.tap('#start');
+  const card = c => page.tap(`.pad [data-v="${c}"]`);
+  for (const c of ['12', '9', '8', '7', '+4', '11']) await card(c);
+  await card('Flip Three'); await page.tap('dialog [data-v="1"]');
+  assert(await page.isDisabled('#stay'));
+  await page.tap('#undo'); await page.tap('dialog [data-do=undo]');
+  const text = await page.innerText('.odds'); assert(text.includes('Ana <b>'), text);
+  await page.reload(); assert.equal(await page.innerText('.odds'), text);
+  for (const w of [360, 390, 720]) {
+    await page.setViewportSize({width: w, height: 760});
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflow ' + w);
+  }
+  if (process.argv[2]) {
+    const d = process.argv[2]; await page.setViewportSize({width: 390, height: 700});
+    await page.screenshot({path: d + '/play.png', fullPage: true});
+    await card('Flip Three'); await page.screenshot({path: d + '/ask.png'}); await page.tap('dialog [data-v="0"]');
+    await card('12'); await page.tap('#stay'); await page.tap('#stay'); await page.screenshot({path: d + '/over.png'});
+    await page.tap('#menu'); await page.tap('[data-do=setup]'); await page.screenshot({path: d + '/setup.png'});
+  }
+  assert.deepEqual(errors, []);
+  console.log('ok', r); await b.close();
+})().catch(e => { console.error(e); process.exit(1); });
