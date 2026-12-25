@@ -1,0 +1,284 @@
+// Draws the page and handles clicks. The rules live in game.js.
+{
+  const KEY = 'white-elephant';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+  const SILLY = ['Singing fish plaque', 'Half-used candle', 'Banana slicer', 'Inflatable cactus', 'Taco-shaped blanket',
+    'Tiny desk vacuum', 'Mystery VHS tape', 'Pickle-flavored candy canes', 'Cat-face oven mitts', 'Glow-in-the-dark toilet paper',
+    'Garden gnome on a motorbike', 'Lava lamp', 'Socks for table legs', 'Novelty foam finger', 'Avocado night light',
+    'Jigsaw puzzle, one piece missing', 'Emergency clown nose', 'Electric fondue pot', 'Shower beer holder', 'Yodeling keychain',
+    'Fanny pack with a printed belly', 'Disco ball helmet', 'Bacon-scented soap', 'World’s okayest cook apron', 'Desktop bowling set',
+    'Llama-shaped teapot', 'Remote-control cockroach', 'Giant wine glass', 'Ugly sweater for a bottle', 'Rubber chicken'];
+
+  let state = {
+    guests: ['Priya', 'Marcus', 'Elena', 'Tom', 'Aisha', 'Jules'],
+    sample: true,
+    opts: { maxSteals: 3, finalSwap: true, shuffled: true },
+    sound: true,
+    game: null,
+    past: [], // earlier versions of the game, for Undo
+  };
+  let pop = null;   // the open pop-up: { type: 'open' | 'rename' | 'quit', gift, text }
+  let error = '';
+
+  /* ---- Pictures ---- */
+  const WRAPS = [['#e0467a', '#7d0a29', '#ffd23f'], ['#2f6fde', '#123a86', '#fff'], ['#ffb51f', '#a85b00', '#b3123a'],
+    ['#7a3fc4', '#3d1770', '#ffb3c7'], ['#d8262f', '#6d0713', '#fff'], ['#0f9fb3', '#06505c', '#ffd23f']];
+  const SHAPES = [[24, 62, 152, 118], [42, 40, 116, 140], [12, 86, 176, 94], [32, 54, 136, 126]];
+
+  const giftSvg = (i, opened) => {
+    const [base, shade, ribbon] = WRAPS[i % 6];
+    const [x, y, w, h] = SHAPES[(i * 3 + (i >> 2)) % 4];
+    const mid = x + w / 2;
+    const paper = `url(#p${(i + (i / 6 | 0)) % 4})`;
+    const block = (X, Y, W, H) => `<rect x="${X}" y="${Y}" width="${W}" height="${H}" rx="3" fill="${base}"/><rect x="${X}" y="${Y}" width="${W}" height="${H}" rx="3" fill="${paper}"/>`;
+    const lid = block(x - 6, y - 14, w + 12, 28)
+      + `<rect x="${x - 6}" y="${y + 9}" width="${w + 12}" height="7" fill="${shade}" opacity=".45"/>
+         <rect x="${mid - 11}" y="${y - 14}" width="22" height="28" fill="${ribbon}"/>
+         <path d="M${mid} ${y - 13}c-42 0-46-28-26-28 16 0 24 14 26 28 2-14 10-28 26-28 20 0 16 28-26 28z" fill="${ribbon}"/>
+         <path d="M${mid} ${y - 15}c-20-2-24-16-17-16 8 0 15 8 17 16 2-8 9-16 17-16 7 0 3 14-17 16z" fill="${shade}" opacity=".5"/>`;
+    const box = block(x, y, w, h)
+      + `<rect x="${x + w * .76}" y="${y}" width="${w * .24}" height="${h}" fill="${shade}" opacity=".35"/>
+         <rect x="${mid - 11}" y="${y}" width="22" height="${h}" fill="${ribbon}"/>`;
+    const art = opened
+      ? `<path d="M${x + 6} ${y + 6}l6-34 20 16 14-30 ${w / 2 - 40} 22 ${w / 2 - 46}-26 18 32 24-18 4 38z" fill="#fff"/>
+         <path d="M${x + 24} ${y + 6}l14-26 16 26zM${mid + 6} ${y + 6}l18-30 18 30z" fill="#e9d5e4"/>${box}
+         <g transform="rotate(-16 ${x} ${y}) translate(-6 -26)">${lid}</g>`
+      : `${box}${lid}<circle cx="${x + 24}" cy="${y + h - 24}" r="17" fill="#fff"/>
+         <text x="${x + 24}" y="${y + h - 17}" text-anchor="middle" font-family="Titan One, sans-serif" font-size="19" fill="#3a0a1c">${i + 1}</text>`;
+    return `<svg viewBox="0 -14 200 194" aria-hidden="true">${art}</svg>`;
+  };
+  const elephant = () => $('elephant').innerHTML;
+
+  /* ---- Sound: made in code, so there are no audio files ---- */
+  let audio;
+  const play = kind => {
+    if (!state.sound) return;
+    try {
+      audio ??= new AudioContext();
+      const tone = (freq, at, len, type, slideTo) => {
+        const o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime + at;
+        o.type = type;
+        o.frequency.setValueAtTime(freq, t);
+        if (slideTo) o.frequency.linearRampToValueAtTime(slideTo, t + len);
+        v.gain.setValueAtTime(.12, t);
+        v.gain.exponentialRampToValueAtTime(.001, t + len);
+        o.connect(v).connect(audio.destination);
+        o.start(t);
+        o.stop(t + len);
+      };
+      if (kind === 'open') [523, 659, 784].forEach((f, i) => tone(f, i * .08, .25, 'triangle'));
+      if (kind === 'steal') [311, 293, 277].forEach((f, i) => tone(f, i * .22, i === 2 ? .7 : .2, 'sawtooth', i === 2 ? 235 : 0));
+      if (kind === 'done') [523, 523, 659, 784, 1047].forEach((f, i) => tone(f, i * .13, .4, 'triangle'));
+    } catch { /* the game works fine without sound */ }
+  };
+
+  /* ---- Saving, so a refresh doesn't end the party ---- */
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode */ } };
+
+  /* ---- Screens ---- */
+  const setupScreen = () => {
+    const { guests, opts, sample } = state;
+    const check = (id, on, text) => `<label for="${id}"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>${text}</label>`;
+    return `<div class="setup">
+      <section class="hero"><div><h1>White elephant party</h1>
+        <p>Pile up the presents, put this on a screen everyone can see, and let the stealing begin.</p></div>${elephant()}</section>
+      <section class="panel">
+        <h2>Who’s playing?</h2>
+        <form class="add" id="addForm"><input type="text" id="guest" aria-label="Guest names" placeholder="Name, or several with commas" autocomplete="off"><button id="add">Add</button></form>
+        <p class="err" role="alert">${esc(error)}</p>
+        <ul>${guests.map((n, i) => `<li>${esc(n)}<button data-do="remove" data-i="${i}" aria-label="Remove ${esc(n)}">×</button></li>`).join('')}</ul>
+        <div class="row note"><span>${guests.length} ${guests.length === 1 ? 'guest' : 'guests'}, one wrapped gift each.${sample ? ' These names are samples.' : ''}</span>
+          ${guests.length ? '<button class="soft" id="clear" data-do="clear">Clear names</button>' : ''}</div>
+        <div>
+          <label for="maxSteals">Steals before a gift locks
+            <select id="maxSteals">${[[1, '1'], [2, '2'], [3, '3'], [0, 'No limit']].map(([v, t]) => `<option value="${v}" ${v === opts.maxSteals ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+          ${check('shuffled', opts.shuffled, 'Shuffle the turn order')}
+          ${check('finalSwap', opts.finalSwap, 'First player gets a final swap')}
+        </div>
+        <button class="go" id="start" data-do="start">Start the exchange</button>
+      </section></div>
+      <section class="band rules"><h2>How it works</h2><ol>
+        <li><h3>Open or steal</h3><p>On your turn, unwrap a gift from the pile or take one somebody already opened.</p></li>
+        <li><h3>Robbed? Go again</h3><p>If your gift is stolen, open another or steal from someone else. You can’t grab the same gift straight back.</p></li>
+        <li><h3>Gifts lock</h3><p>Once a gift hits the steal limit, its owner keeps it for good.</p></li>
+        <li><h3>One last swap</h3><p>Going first is a rough deal, so the first player may trade at the very end.</p></li></ol></section>`;
+  };
+
+  const story = g => {
+    const last = g.log.at(-1);
+    if (!last) return 'Pick any present to start the party.';
+    const who = esc(g.players[last.by]);
+    if (last.type === 'steal') return `${who} stole ${esc(g.gifts[last.gift].name)} from ${esc(g.players[last.from])}! ${g.phase === 'play' ? 'Open a new gift or steal a different one.' : ''}`;
+    if (last.type === 'keep') return `${who} is sticking with it.`;
+    return `${who} opened ${esc(g.gifts[last.gift].name)}. ${g.phase === 'swap' ? 'Trade with anyone, or keep what you have.' : 'Open a gift or steal one.'}`;
+  };
+
+  const tools = () => `<button id="undo" data-do="undo" ${state.past.length ? '' : 'hidden'}>Undo</button>
+    <button id="sound" data-do="sound">Sound ${state.sound ? 'on' : 'off'}</button>`;
+
+  const playScreen = g => {
+    const name = esc(g.players[g.active]);
+    const robbed = g.phase === 'play' && g.active !== g.turn || g.stolenNow.length;
+    const title = g.phase === 'swap' ? `${name}, last chance to swap` : robbed ? `${name}, you’ve been robbed` : `${name}, you’re up`;
+    const tile = (x, i) => {
+      const why = Game.blocked(g, i);
+      if (why === 'wrapped') return `<div class="gift"><button class="pick" id="g${i}" data-do="open" data-i="${i}">${giftSvg(i)}<b>Gift ${i + 1}</b><span class="act">Open</span></button></div>`;
+      const left = g.maxSteals - x.steals;
+      const label = { yours: 'Yours', locked: 'Locked', 'just stolen': 'Just stolen' }[why];
+      return `<div class="gift"><button class="pick" id="g${i}" data-do="steal" data-i="${i}" ${why ? 'disabled' : ''}>${giftSvg(i, true)}<b>${esc(x.name)}</b>
+        <span>${esc(g.players[x.owner])} has it</span>${g.maxSteals && left > 0 ? `<span>${left} ${left === 1 ? 'steal' : 'steals'} left</span>` : ''}
+        ${why ? `<span class="no">${label}</span>` : `<span class="act">${g.phase === 'swap' ? 'Swap' : 'Steal'}</span>`}</button>
+        <button class="edit" id="e${i}" data-do="rename" data-i="${i}" aria-label="Rename ${esc(x.name)}">Rename</button></div>`;
+    };
+    return `<header class="band top"><div><div aria-live="polite"><h1>${title}</h1><p>${story(g)}</p></div>
+        <ol class="order" aria-label="Turn order">${g.players.map((p, i) => `<li class="${i === g.active ? 'now' : i < g.turn ? 'had' : ''}">${i + 1}. ${esc(p)}</li>`).join('')}</ol>
+        <div class="row">${g.phase === 'swap' ? '<button class="go" id="keep" data-do="keep">Keep my gift</button>' : ''}${tools()}<button id="quit" data-do="quit">End game</button></div></div>
+        ${elephant()}</header>
+      <section class="band floor"><div class="gifts">${g.gifts.map(tile).join('')}</div></section>`;
+  };
+
+  const doneScreen = g => {
+    const steals = g.log.filter(x => x.type === 'steal');
+    const count = g.players.map((_, i) => steals.filter(x => x.by === i).length);
+    const top = Math.max(...count);
+    const thieves = g.players.filter((_, i) => count[i] === top);
+    const most = Math.max(...g.gifts.map(x => x.steals));
+    const hot = g.gifts.filter(x => x.steals === most);
+    const times = n => n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
+    return `<header class="band top"><div><div aria-live="polite"><h1>That’s a wrap!</h1><p>${story(g)}</p></div>
+        <div class="row"><button class="go" id="again" data-do="again">Play again</button><button id="copy" data-do="copy">Copy results</button>${tools()}</div></div>${elephant()}</header>
+      <section class="band awards">${steals.length ? `
+        <div><h2>${esc(thieves.join(' and '))}</h2><p>${thieves.length > 1 ? 'Tied for sneakiest thief, stealing' : 'Sneakiest thief, stealing'} ${times(top)}</p></div>
+        <div><h2>${esc(hot.map(x => x.name).join(' and '))}</h2><p>Most wanted, stolen ${times(most)}${hot.length > 1 ? ' each' : ''}</p></div>`
+        : '<div><h2>Nobody stole a thing</h2><p>The politest white elephant ever played.</p></div>'}</section>
+      <section class="band floor"><h2>Who got what</h2><ul class="haul">${g.players.map((p, i) => {
+        const at = g.gifts.findIndex(x => x.owner === i);
+        return `<li>${giftSvg(at, true)}<div><b>${esc(g.gifts[at].name)}</b>${esc(p)}</div></li>`;
+      }).join('')}</ul></section>`;
+  };
+
+  const draw = () => {
+    const focused = document.activeElement?.id;
+    const g = state.game;
+    $('app').innerHTML = !g ? setupScreen() : g.phase === 'done' ? doneScreen(g) : playScreen(g);
+    if (focused) $(focused)?.focus({ preventScroll: true });
+    save();
+  };
+
+  /* ---- Pop-up ---- */
+  const showPop = p => {
+    pop = p;
+    const { type, gift, text = '' } = p;
+    $('dlg').innerHTML = type === 'quit'
+      ? `<form><h2 id="dlgTitle">End this game?</h2><p>Your guest list stays, but the gifts and steals so far are cleared.</p>
+          <div class="row"><button class="go" id="ok">End game</button><button type="button" class="soft" id="cancel" data-do="cancel">Keep playing</button></div></form>`
+      : `<form><div class="${type === 'open' ? 'pop' : ''}">${giftSvg(gift, true)}</div>
+          <h2 id="dlgTitle">${type === 'open' ? `What’s in gift ${gift + 1}?` : 'Rename this gift'}</h2>
+          <input type="text" id="giftName" aria-label="Gift name" maxlength="60" autocomplete="off" placeholder="Type what you unwrapped" value="${esc(text)}">
+          <button type="button" class="soft" id="silly" data-do="silly">Make something up</button>
+          <div class="row"><button class="go" id="ok">${type === 'open' ? 'Show it off' : 'Save name'}</button><button type="button" class="soft" id="cancel" data-do="cancel">Go back</button></div></form>`;
+    if (!$('dlg').open) $('dlg').showModal();
+    $('giftName')?.focus();
+  };
+  const closePop = () => { pop = null; $('dlg').close(); };
+
+  /* ---- Moves ---- */
+  const move = next => {
+    if (next === state.game) return;
+    state.past.push(state.game);
+    state.game = next;
+    draw();
+    if (next.phase === 'done') { play('done'); scrollTo(0, 0); }
+  };
+
+  const addGuests = text => {
+    const repeats = [];
+    error = '';
+    for (const name of text.split(/[,\n]/).map(s => s.trim().slice(0, 40)).filter(Boolean)) {
+      if (state.guests.some(x => x.toLowerCase() === name.toLowerCase())) repeats.push(name);
+      else if (state.guests.length >= 40) { error = 'That’s the limit: 40 guests.'; break; }
+      else { state.guests.push(name); state.sample = false; }
+    }
+    if (repeats.length) error = `Already on the list: ${repeats.join(', ')}. Add an initial to tell them apart.`;
+  };
+
+  const actions = {
+    remove: i => { state.guests.splice(i, 1); error = ''; draw(); },
+    clear: () => { state.guests = []; state.sample = false; error = ''; draw(); $('guest').focus(); },
+    start: () => {
+      // Include a name that was typed but not added yet.
+      const typed = $('guest').value;
+      addGuests(typed);
+      if (!error && state.guests.length < 2) error = 'Add at least two guests to start.';
+      if (error) return draw();
+      state.game = Game.create(state.guests, state.opts);
+      state.past = [];
+      draw();
+      scrollTo(0, 0);
+    },
+    open: i => { play('open'); showPop({ type: 'open', gift: i }); },
+    rename: i => showPop({ type: 'rename', gift: i, text: state.game.gifts[i].name }),
+    steal: i => { play('steal'); move(Game.steal(state.game, i)); scrollTo({ top: 0, behavior: 'smooth' }); },
+    keep: () => move(Game.keep(state.game)),
+    undo: () => { state.game = state.past.pop() ?? state.game; draw(); },
+    sound: () => { state.sound = !state.sound; draw(); },
+    quit: () => showPop({ type: 'quit' }),
+    again: () => { state.game = null; state.past = []; draw(); scrollTo(0, 0); },
+    cancel: closePop,
+    silly: () => {
+      const used = [...state.game.gifts.map(x => x.name), $('giftName').value];
+      const left = SILLY.filter(x => !used.includes(x));
+      $('giftName').value = Game.shuffle(left.length ? left : SILLY)[0];
+    },
+    copy: async () => {
+      const g = state.game;
+      const text = g.players.map((p, i) => `${p}: ${g.gifts.find(x => x.owner === i).name}`).join('\n');
+      try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copied'; }
+      catch { $('copy').textContent = 'Copy was blocked'; }
+    },
+  };
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-do]');
+    if (b) actions[b.dataset.do](Number(b.dataset.i));
+  });
+
+  document.addEventListener('submit', e => {
+    e.preventDefault();
+    if (e.target.id === 'addForm') {
+      addGuests($('guest').value);
+      draw();
+      $('guest').focus();
+      return;
+    }
+    const { type, gift } = pop;
+    const name = $('giftName')?.value.trim() || `Gift ${(gift ?? 0) + 1}`;
+    closePop();
+    if (type === 'quit') actions.again();
+    if (type === 'rename') move(Game.rename(state.game, gift, name));
+    if (type === 'open') { move(Game.open(state.game, gift, name)); scrollTo({ top: 0, behavior: 'smooth' }); }
+  });
+
+  document.addEventListener('change', e => {
+    const { id, checked, value } = e.target;
+    if (id === 'maxSteals') state.opts.maxSteals = Number(value);
+    if (id === 'shuffled' || id === 'finalSwap') state.opts[id] = checked;
+    save();
+  });
+
+  $('dlg').addEventListener('close', () => { pop = null; });
+
+  /* ---- Start up ---- */
+  const boot = kept => {
+    try { Object.assign(state, kept?.state ?? JSON.parse(localStorage.getItem(KEY))); } catch { /* start fresh */ }
+    draw();
+    if (kept?.guest && $('guest')) $('guest').value = kept.guest;
+    if (kept?.pop) showPop(kept.pop);
+  };
+  // When published as a Claude artifact, carry the game across page updates.
+  const hot = window.claude?.hot;
+  hot?.snapshot?.(() => ({ state, guest: $('guest')?.value, pop: pop && { ...pop, text: $('giftName')?.value } }));
+  if (hot?.ready) hot.ready(boot); else boot(hot?.data);
+}
