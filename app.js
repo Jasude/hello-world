@@ -1,6 +1,7 @@
 // Draws the page and handles clicks. The rules live in game.js.
 {
-  const NAME = 'The Suarez White Elephant Party';
+  const NAME = 'Christmas 2026';
+  const SUBTITLE = 'The Suarez white elephant party';
   const KEY = 'white-elephant';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -25,8 +26,8 @@
   let error = '';
 
   /* ---- Pictures ---- */
-  const WRAPS = [['#e0467a', '#7d0a29', '#ffd23f'], ['#2f6fde', '#123a86', '#fff'], ['#ffb51f', '#a85b00', '#b3123a'],
-    ['#7a3fc4', '#3d1770', '#ffb3c7'], ['#d8262f', '#6d0713', '#fff'], ['#0f9fb3', '#06505c', '#ffd23f']];
+  const WRAPS = [['#8f1d2c', '#4a0d16', '#e3bf6b'], ['#24604a', '#0f3024', '#f4ecdd'], ['#d9b765', '#8a6a26', '#8f1d2c'],
+    ['#35508c', '#16264f', '#e3bf6b'], ['#e9dfcb', '#9c8a66', '#24604a'], ['#6b3f6e', '#351c38', '#e3bf6b']];
   const SHAPES = [[24, 62, 152, 118], [42, 40, 116, 140], [12, 86, 176, 94], [32, 54, 136, 126]];
 
   const giftSvg = (i, opened) => {
@@ -48,7 +49,7 @@
          <path d="M${x + 24} ${y + 6}l14-26 16 26zM${mid + 6} ${y + 6}l18-30 18 30z" fill="#e9d5e4"/>${box}
          <g transform="rotate(-16 ${x} ${y}) translate(-6 -26)">${lid}</g>`
       : `${box}${lid}<circle cx="${x + 24}" cy="${y + h - 24}" r="17" fill="#fff"/>
-         <text x="${x + 24}" y="${y + h - 17}" text-anchor="middle" font-family="Titan One, sans-serif" font-size="19" fill="#3a0a1c">${i + 1}</text>`;
+         <text x="${x + 24}" y="${y + h - 17}" text-anchor="middle" font-family="Playfair Display, serif" font-weight="700" font-size="19" fill="#1b2142">${i + 1}</text>`;
     return `<svg viewBox="0 -14 200 194" aria-hidden="true">${art}</svg>`;
   };
   const elephant = () => $('elephant').innerHTML;
@@ -86,10 +87,9 @@
     const { guests, opts, sample } = state;
     const check = (id, on, text) => `<label for="${id}"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>${text}</label>`;
     return `<div class="setup">
-      <section class="hero"><div><h1>${NAME}</h1>
+      <section class="hero"><div><h1>${NAME}</h1><p class="sub">${SUBTITLE}</p>
         <p>Pile up the presents, win a challenge to pick one, and let the stealing begin.</p>
-        <div class="row cast">${tvButton()}</div>
-        ${state.tv ? '' : '<p class="note">Playing on a TV? Start Screen Mirroring (AirPlay) on your iPhone, iPad or Mac, then turn on TV mode.</p>'}</div>${elephant()}</section>
+        <div class="row cast">${tvButton()}</div></div>${elephant()}</section>
       <div class="space"><section class="panel fit">
         <h2>Who’s playing?</h2>
         <form class="add" id="addForm"><input type="text" id="guest" aria-label="Guest names" placeholder="Name, or several with commas" autocomplete="off"><button id="add">Add</button></form>
@@ -111,7 +111,8 @@
         <li><h3>Win a present</h3><p>Beat a random challenge and you get to pick any wrapped present from the pile.</p></li>
         <li><h3>Missed? Go again</h3><p>Players without a present keep taking turns at new challenges until everybody has one.</p></li>
         <li><h3>Start stealing</h3><p>Then each player, in order, keeps their present or trades it for someone else’s. Half the time, you’ll have to win a challenge first. A gift that hits the steal limit locks.</p></li>
-        <li><h3>One last swap</h3><p>Going first is a rough deal, so the first player may trade again at the very end.</p></li></ol></section>`;
+        <li><h3>One last swap</h3><p>Going first is a rough deal, so the first player may trade again at the very end.</p></li>
+        <li><h3>On the big screen</h3><p>Start Screen Mirroring (AirPlay) on your iPhone, iPad or Mac, then turn on TV mode.</p></li></ol></section>`;
   };
 
   // What just happened, then what to do now.

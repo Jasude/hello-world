@@ -1,9 +1,9 @@
 {
-  "name": "The Suarez White Elephant Party",
-  "short_name": "Suarez Party",
+  "name": "Christmas 2026",
+  "short_name": "Christmas 2026",
   "start_url": "./index.html",
   "display": "fullscreen",
-  "background_color": "#172a6e",
-  "theme_color": "#172a6e",
+  "background_color": "#0b1638",
+  "theme_color": "#0b1638",
   "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
 }
