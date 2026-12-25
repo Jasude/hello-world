@@ -187,6 +187,8 @@ dialog .soft { background: var(--ice); }
 .tv .hero { padding: 0; min-height: 0; }
 .tv .hero p:not(.sub) { display: none; }
 .tv .hero h1 { font-size: 72px; }
+.tv.strip .hero h1 { font-size: 60px; }
+.tv.strip .hero h1 br { display: none; }
 .tv .hero svg { flex: 1 1 0; min-height: 0; max-width: none; }
 .tv .panel { padding: 22px 28px; gap: 14px; }
 .tv dialog { inset: 50% auto auto 50%; margin: 0; width: 440px; max-width: none; max-height: none; transform: translate(-50%, -50%) scale(calc(var(--zoom) * 1.25)); }

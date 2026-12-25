@@ -3,9 +3,9 @@ Trial repository
 Well, this is my first time trying out github and learning to code, we'll see what happens.
 
 
-## Christmas 2026
+## Suarez Christmas 2026
 
-The Suarez white elephant party.
+A white elephant party.
 
 A web app for running a white elephant gift exchange on one shared screen. It shuffles the order and gives players random challenges. Winning one lets you pick a present, and players without a present keep cycling until everybody has one. Then the stealing starts: each player may trade for someone else's present, with a 50/50 chance of having to win a challenge first, up to the steal limit, and the first player gets a final swap.
 

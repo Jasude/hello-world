@@ -1,7 +1,7 @@
 // Draws the page and handles clicks. The rules live in game.js.
 {
-  const NAME = 'Christmas 2026';
-  const SUBTITLE = 'The Suarez white elephant party';
+  const NAME = 'Suarez Christmas 2026';
+  const SUBTITLE = 'A white elephant party';
   const KEY = 'white-elephant';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -87,7 +87,7 @@
     const { guests, opts, sample } = state;
     const check = (id, on, text) => `<label for="${id}"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>${text}</label>`;
     return `<div class="setup">
-      <section class="hero"><div><h1>${NAME}</h1><p class="sub">${SUBTITLE}</p>
+      <section class="hero"><div><h1>${NAME.replace(' ', ' <br>')}</h1><p class="sub">${SUBTITLE}</p>
         <p>Pile up the presents, win a challenge to pick one, and let the stealing begin.</p>
         <div class="row cast">${tvButton()}</div></div>${elephant()}</section>
       <div class="space"><section class="panel fit">
