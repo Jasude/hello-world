@@ -1,5 +1,11 @@
-// The rules of white elephant, with no web page code in here.
+// The rules of the party, with no web page code in here.
 // Every move takes a game and returns a new one, which makes Undo easy.
+//
+// A game moves through these phases:
+//   win    players without a present take turns at challenges; a win lets them pick one
+//   steal  everyone has a present, so each player may trade for someone else's
+//   swap   the first player gets one last trade (optional)
+//   done   the party's over
 {
   const copy = g => JSON.parse(JSON.stringify(g));
 
@@ -13,106 +19,113 @@
     return a;
   };
 
-  // Deals one random challenge number to each player, with no repeats until all are used.
-  const deal = (players, total, rng) => {
-    let deck = [];
-    return Array.from({ length: players }, () => {
-      if (!deck.length) deck = shuffle([...Array(total).keys()], rng);
-      return { id: deck.pop(), won: null, prize: '' };
-    });
+  // Draws a random challenge. None repeat until the whole deck has been used.
+  const deal = (g, rng) => {
+    if (!g.challenges) { g.dare = null; return g; }
+    if (!g.deck.length) g.deck = shuffle([...Array(g.challenges).keys()], rng);
+    g.dare = { id: g.deck.pop(), won: null };
+    return g;
   };
 
-  // challenges: how many challenges there are to pick from (0 = play without them).
   // maxSteals: how often one gift can be stolen before it locks (0 = no limit).
-  const create = (names, { maxSteals = 3, finalSwap = true, shuffled = true, challenges = 0 } = {}, rng) => ({
+  // challenges: how many challenges there are to pick from (0 = play without them).
+  const create = (names, { maxSteals = 3, finalSwap = true, shuffled = true, challenges = 0 } = {}, rng) => deal({
     players: shuffled ? shuffle(names, rng) : [...names],
     gifts: names.map(() => ({ name: '', owner: null, steals: 0 })),
     maxSteals,
     finalSwap,
-    turn: 0,        // whose number was called
-    active: 0,      // who is choosing now (changes when someone is stolen from)
-    stolenNow: [],  // gifts already stolen this turn, so they can't be stolen straight back
-    dares: challenges ? deal(names.length, challenges, rng) : [], // one challenge per player
-    shields: {},    // player: the last turn their steal shield covers
-    phase: 'play',  // play, then swap (first player's last chance), then done
+    challenges,
+    deck: [],
+    dare: null,   // the challenge being played: { id, won }
+    active: 0,    // whose turn it is
+    phase: 'win',
     log: [],
-  });
+  }, rng);
 
-  // The challenge that must be finished before this turn's gift is chosen, if any.
-  const pending = g => {
-    const dare = g.phase === 'play' && g.dares?.[g.turn];
-    return dare && dare.won === null ? dare : null;
-  };
+  const hasGift = (g, player) => g.gifts.some(x => x.owner === player);
 
-  const finishDare = (game, won, prize = '', shield = false) => {
-    if (!pending(game)) return game;
-    const g = copy(game);
-    Object.assign(g.dares[g.turn], { won, prize: won ? prize : '' });
-    if (won && shield) g.shields[g.turn] = g.turn + 1; // safe through the next turn
-    g.log.push({ type: 'dare', by: g.turn, won, prize });
-    return g;
-  };
+  // The challenge that must be finished before anything else, if any.
+  const pending = g => (g.phase === 'win' && g.dare && g.dare.won === null ? g.dare : null);
 
   // Why a gift can't be stolen right now, or '' if it can.
   const blocked = (g, i) => {
     const gift = g.gifts[i];
     if (g.phase === 'done') return 'over';
-    if (pending(g)) return 'challenge first';
     if (gift.owner === null) return 'wrapped';
+    if (g.phase === 'win') return 'not yet';
     if (gift.owner === g.active) return 'yours';
     if (g.maxSteals && gift.steals >= g.maxSteals) return 'locked';
-    if (g.shields?.[gift.owner] >= g.turn) return 'shielded';
-    if (g.stolenNow.includes(i)) return 'just stolen';
     return '';
   };
 
-  const nextTurn = g => {
-    g.turn++;
-    g.stolenNow = [];
-    if (g.turn < g.players.length) {
-      g.active = g.turn;
-      return g;
+  // Finds who steals next, skipping anyone with nothing left to steal.
+  const nextThief = (g, from) => {
+    const canSteal = () => g.gifts.some((_, i) => !blocked(g, i));
+    if (g.phase === 'steal') {
+      for (g.active = from; g.active < g.players.length; g.active++) if (canSteal()) return g;
+      g.phase = 'swap';
+      g.active = 0;
+      if (g.finalSwap && canSteal()) return g;
     }
+    g.phase = 'done';
     g.active = 0;
-    g.phase = 'swap';
-    if (!g.finalSwap || !g.gifts.some((_, i) => !blocked(g, i))) g.phase = 'done';
     return g;
   };
 
+  // Passes the turn to the next player without a present, going round and round.
+  const nextChallenger = g => {
+    const n = g.players.length;
+    for (let step = 1; step <= n; step++) {
+      const player = (g.active + step) % n;
+      if (!hasGift(g, player)) {
+        g.active = player;
+        return deal(g);
+      }
+    }
+    g.phase = 'steal';
+    g.dare = null;
+    return nextThief(g, 0);
+  };
+
+  const finishDare = (game, won) => {
+    if (!pending(game)) return game;
+    const g = copy(game);
+    g.dare.won = won;
+    g.log.push({ type: 'dare', by: g.active, won });
+    return won ? g : nextChallenger(g);
+  };
+
+  // Swaps the current challenge for a different one.
+  const redeal = game => (pending(game) ? deal(copy(game)) : game);
+
   const open = (game, i, name) => {
-    if (game.phase !== 'play' || pending(game) || game.gifts[i].owner !== null) return game;
+    if (game.phase !== 'win' || pending(game) || game.gifts[i].owner !== null) return game;
     const g = copy(game);
     g.gifts[i].name = name;
     g.gifts[i].owner = g.active;
     g.log.push({ type: 'open', by: g.active, gift: i });
-    return nextTurn(g);
+    return nextChallenger(g);
   };
 
+  // A steal is a trade: the victim gets the thief's present, so nobody is left empty-handed.
   const steal = (game, i) => {
     if (blocked(game, i)) return game;
     const g = copy(game);
     const thief = g.active;
     const victim = g.gifts[i].owner;
-    if (g.phase === 'swap') {
-      // The last move is a straight trade, so nobody ends up empty-handed.
-      g.gifts.find(x => x.owner === thief).owner = victim;
-      g.phase = 'done';
-    } else {
-      g.stolenNow.push(i);
-      g.active = victim;
-    }
+    const gave = g.gifts.findIndex(x => x.owner === thief);
+    g.gifts[gave].owner = victim;
     g.gifts[i].owner = thief;
     g.gifts[i].steals++;
-    g.log.push({ type: 'steal', by: thief, from: victim, gift: i });
-    return g;
+    g.log.push({ type: 'steal', by: thief, from: victim, gift: i, gave });
+    return nextThief(g, thief + 1);
   };
 
   const keep = game => {
-    if (game.phase !== 'swap') return game;
+    if (game.phase !== 'steal' && game.phase !== 'swap') return game;
     const g = copy(game);
-    g.log.push({ type: 'keep', by: 0 });
-    g.phase = 'done';
-    return g;
+    g.log.push({ type: 'keep', by: g.active });
+    return nextThief(g, g.active + 1);
   };
 
   const rename = (game, i, name) => {
@@ -121,7 +134,16 @@
     return g;
   };
 
-  const Game = { create, shuffle, blocked, pending, finishDare, open, steal, keep, rename };
+  // Games saved under the older rules had a 'play' phase. Carry on from the same presents.
+  const upgrade = (old, challenges) => {
+    if (!old || 'deck' in old) return old;
+    const g = { ...copy(old), challenges: old.dares?.length ? challenges : 0, deck: [], dare: null };
+    if (g.phase !== 'play') return g;
+    g.phase = 'win';
+    return deal(g);
+  };
+
+  const Game = { create, shuffle, hasGift, pending, blocked, finishDare, redeal, open, steal, keep, rename, upgrade };
   if (typeof module !== 'undefined') module.exports = Game; // for the tests
   else window.Game = Game;                                  // for the web page
 }

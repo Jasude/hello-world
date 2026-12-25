@@ -1,4 +1,4 @@
-// The challenges and prizes. Add your own by copying a line!
+// The challenges. Add your own by copying a line!
 //   secs: a countdown the room can watch, then the room decides if they won
 //   play: a mini-game that runs in the app, which decides by itself
 window.CHALLENGES = [
@@ -27,8 +27,3 @@ window.CHALLENGES = [
   { name: 'Snack attack list', text: 'Name ten holiday foods.', secs: 20 },
   { name: 'Slow-motion replay', text: 'Act out opening an amazing gift in slow motion. Win if the room applauds.', secs: 15 },
 ];
-
-// The starting prize list. Hosts can edit it on the setup screen.
-window.PRIZES = ['Peek inside any wrapped gift', 'First pick of dessert', 'Choose the next song',
-  'Someone else fetches your next drink', 'Shake any two gifts before choosing',
-  'A standing ovation from everyone', 'Pick a nickname everyone must call you tonight'];

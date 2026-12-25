@@ -87,8 +87,6 @@ input[type=checkbox] { width: 24px; min-height: 24px; height: 24px; accent-color
 .boxes svg { width: 100%; overflow: visible; }
 .boxes .miss { opacity: .4; }
 #tap { min-height: 110px; min-width: 220px; touch-action: manipulation; }
-textarea { width: 100%; min-height: 150px; font: inherit; color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 14px; resize: vertical; margin: 6px 0; }
-summary { cursor: pointer; min-height: 44px; padding-block: 9px; font-weight: 500; }
 
 /* Results */
 .haul { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 8px 32px; }

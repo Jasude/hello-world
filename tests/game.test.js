@@ -3,46 +3,86 @@ const assert = require('node:assert');
 const G = require('../game.js');
 
 const start = opts => G.create(['Ann', 'Bo', 'Cy'], { shuffled: false, ...opts });
+const owners = g => g.gifts.map(x => x.owner);
 const [ANN, BO, CY] = [0, 1, 2];
 
-test('opening a gift passes the turn on', () => {
-  const g = G.open(start(), 1, 'Socks');
-  assert.equal(g.gifts[1].owner, ANN);
+// Skips ahead to the stealing, with Ann, Bo and Cy holding gifts 0, 1 and 2.
+const stealing = opts => [0, 1, 2].reduce((g, i) => G.open(g, i, 'Gift ' + i), start(opts));
+
+test('you must win a challenge before picking a present', () => {
+  let g = start({ challenges: 5 });
+  assert.equal(G.open(g, 0, 'Socks'), g);
+  g = G.finishDare(g, true);
+  assert.equal(g.active, ANN);
+  g = G.open(g, 0, 'Socks');
+  assert.equal(g.gifts[0].owner, ANN);
+  assert.equal(g.active, BO);
+  assert.ok(G.pending(g));
+});
+
+test('players without a present keep cycling until everyone has one', () => {
+  let g = start({ challenges: 5 });
+  const turns = [];
+  // Ann loses, Bo wins, Cy loses, Ann wins, then Cy loses twice before winning.
+  for (const won of [false, true, false, true, false, false, true]) {
+    turns.push(g.active);
+    assert.equal(g.phase, 'win');
+    g = G.finishDare(g, won);
+    if (won) g = G.open(g, g.gifts.findIndex(x => x.owner === null), 'Gift');
+  }
+  assert.deepEqual(turns, [ANN, BO, CY, ANN, CY, CY, CY]);
+  assert.equal(g.phase, 'steal');
+  assert.equal(g.active, ANN);
+});
+
+test('nobody can steal until everyone has a present', () => {
+  const g = G.open(start(), 0, 'Socks');
+  assert.equal(G.blocked(g, 0), 'not yet');
+  assert.equal(G.steal(g, 0), g);
+});
+
+test('stealing trades presents and passes the turn on', () => {
+  const g = G.steal(stealing(), 2);
+  assert.deepEqual(owners(g), [CY, BO, ANN]);
   assert.equal(g.active, BO);
 });
 
-test('a robbed player chooses next and cannot steal straight back', () => {
-  let g = G.steal(G.open(start(), 0, 'Socks'), 0);
-  assert.equal(g.active, ANN);
-  g.active = ANN;
-  assert.equal(G.blocked(g, 0), 'just stolen');
-  assert.equal(G.steal(g, 0), g);
-  g = G.open(g, 1, 'Mug');
-  assert.equal(g.active, CY);
-  assert.equal(G.blocked(g, 0), '');
-});
-
 test('a gift locks at the steal limit, and 0 means no limit', () => {
-  const play = max => G.open(G.steal(G.open(start({ maxSteals: max }), 0, 'Socks'), 0), 1, 'Mug');
-  assert.equal(G.blocked(play(1), 0), 'locked');
-  assert.equal(G.blocked(play(0), 0), '');
+  assert.equal(G.blocked(G.steal(stealing({ maxSteals: 1 }), 2), 2), 'locked');
+  assert.equal(G.blocked(G.steal(stealing({ maxSteals: 0 }), 2), 2), '');
 });
 
-test('the final swap trades two gifts', () => {
-  let g = start();
-  for (const i of [0, 1, 2]) g = G.open(g, i, 'Gift');
+test('everyone gets one chance to steal, then the first player gets a final swap', () => {
+  let g = stealing();
+  for (const player of [ANN, BO, CY]) {
+    assert.equal(g.phase, 'steal');
+    assert.equal(g.active, player);
+    g = G.keep(g);
+  }
   assert.equal(g.phase, 'swap');
-  const kept = G.keep(g);
-  assert.equal(kept.phase, 'done');
-  g = G.steal(g, 2);
-  assert.equal(g.phase, 'done');
-  assert.deepEqual(g.gifts.map(x => x.owner), [CY, BO, ANN]);
+  assert.equal(g.active, ANN);
+  assert.equal(G.keep(g).phase, 'done');
+  assert.equal(G.steal(g, 1).phase, 'done');
 });
 
 test('the final swap can be turned off', () => {
-  let g = start({ finalSwap: false });
-  for (const i of [0, 1, 2]) g = G.open(g, i, 'Gift');
-  assert.equal(g.phase, 'done');
+  assert.equal(G.keep(G.keep(G.keep(stealing({ finalSwap: false })))).phase, 'done');
+});
+
+test('challenges only repeat once they have all been used', () => {
+  let g = start({ challenges: 4 });
+  const seen = [];
+  for (let i = 0; i < 8; i++) { seen.push(g.dare.id); g = G.finishDare(g, false); }
+  assert.deepEqual(seen.slice(0, 4).sort(), [0, 1, 2, 3]);
+  assert.deepEqual(seen.slice(4).sort(), [0, 1, 2, 3]);
+});
+
+test('a game saved under the old rules carries on', () => {
+  const old = { players: ['A', 'B'], gifts: [{ name: 'Mug', owner: 1, steals: 1 }, { name: '', owner: null, steals: 0 }],
+    maxSteals: 3, finalSwap: true, turn: 1, active: 0, stolenNow: [0], dares: [{}, {}], phase: 'play', log: [] };
+  const g = G.upgrade(old, 5);
+  assert.ok(G.pending(g));
+  assert.equal(G.open(G.finishDare(g, true), 1, 'Socks').phase, 'steal');
 });
 
 test('random games always finish with one gift each', () => {
@@ -52,39 +92,12 @@ test('random games always finish with one gift each', () => {
     let moves = 0;
     while (g.phase !== 'done') {
       assert.ok(moves++ < 1000, 'game never ended');
-      if (G.pending(g)) { g = G.finishDare(g, Math.random() < 0.5, 'Prize', Math.random() < 0.5); continue; }
       const can = g.gifts.map((_, i) => i).filter(i => !G.blocked(g, i));
-      if (can.length && Math.random() < 0.7) g = G.steal(g, can[Math.floor(Math.random() * can.length)]);
-      else if (g.phase === 'swap') g = G.keep(g);
-      else g = G.open(g, g.gifts.findIndex(x => x.owner === null), 'Gift');
+      if (G.pending(g)) g = G.finishDare(g, Math.random() < 0.5);
+      else if (g.phase === 'win') g = G.open(g, g.gifts.findIndex(x => x.owner === null), 'Gift');
+      else if (Math.random() < 0.7) g = G.steal(g, can[Math.floor(Math.random() * can.length)]);
+      else g = G.keep(g);
     }
-    assert.equal(new Set(g.gifts.map(x => x.owner)).size, n);
-    assert.ok(!g.gifts.some(x => x.owner === null));
+    assert.deepEqual(owners(g).sort((a, b) => a - b), Array.from({ length: n }, (_, i) => i));
   }
-});
-
-test('every player gets exactly one challenge, before choosing a gift', () => {
-  let g = start({ challenges: 5 });
-  assert.equal(new Set(g.dares.map(d => d.id)).size, 3);
-  for (const i of [0, 1, 2]) {
-    assert.ok(G.pending(g));
-    assert.equal(G.open(g, i, 'Gift'), g);
-    g = G.finishDare(g, false);
-    assert.equal(G.pending(g), null);
-    g = G.open(g, i, 'Gift');
-  }
-  assert.deepEqual(g.log.filter(x => x.type === 'dare').map(x => x.by), [ANN, BO, CY]);
-});
-
-test('challenges only repeat once they have all been used', () => {
-  const g = G.create(['A', 'B', 'C', 'D', 'E', 'F'], { challenges: 3 });
-  assert.deepEqual(g.dares.map(d => d.id).sort(), [0, 0, 1, 1, 2, 2]);
-});
-
-test('a steal shield lasts through the next turn only', () => {
-  let g = G.finishDare(start({ challenges: 5 }), true, 'Shield', true);
-  g = G.finishDare(G.open(g, 0, 'Socks'), false);
-  assert.equal(G.blocked(g, 0), 'shielded');
-  g = G.finishDare(G.open(g, 1, 'Mug'), false);
-  assert.equal(G.blocked(g, 0), '');
 });
