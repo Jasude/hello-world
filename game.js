@@ -21,20 +21,25 @@
 
   // Draws a random challenge. None repeat until the whole deck has been used.
   const deal = (g, rng) => {
-    if (!g.challenges) { g.dare = null; return g; }
-    if (!g.deck.length) g.deck = shuffle([...Array(g.challenges).keys()], rng);
+    const total = g.phase === 'win' ? g.challenges : g.stealChallenges;
+    if (!total) { g.dare = null; return g; }
+    if (!g.deck.length) g.deck = shuffle([...Array(total).keys()], rng);
     g.dare = { id: g.deck.pop(), won: null };
     return g;
   };
 
   // maxSteals: how often one gift can be stolen before it locks (0 = no limit).
   // challenges: how many challenges there are to pick from (0 = play without them).
-  const create = (names, { maxSteals = 3, finalSwap = true, shuffled = true, challenges = 0 } = {}, rng) => deal({
+  // stealChallenges: the same, for the 50/50 chance of a challenge before a steal.
+  const create = (names, { maxSteals = 3, finalSwap = true, shuffled = true, challenges = 0, stealChallenges = 0 } = {}, rng) => deal({
     players: shuffled ? shuffle(names, rng) : [...names],
     gifts: names.map(() => ({ name: '', owner: null, steals: 0 })),
     maxSteals,
     finalSwap,
     challenges,
+    stealChallenges,
+    toll: false,  // does stealing take a challenge this turn? Kept secret until they try
+    target: null, // the gift they're playing a challenge to steal
     deck: [],
     dare: null,   // the challenge being played: { id, won }
     active: 0,    // whose turn it is
@@ -45,7 +50,7 @@
   const hasGift = (g, player) => g.gifts.some(x => x.owner === player);
 
   // The challenge that must be finished before anything else, if any.
-  const pending = g => (g.phase === 'win' && g.dare && g.dare.won === null ? g.dare : null);
+  const pending = g => (g.phase !== 'done' && g.dare && g.dare.won === null ? g.dare : null);
 
   // Why a gift can't be stolen right now, or '' if it can.
   const blocked = (g, i) => {
@@ -60,6 +65,9 @@
 
   // Finds who steals next, skipping anyone with nothing left to steal.
   const nextThief = (g, from) => {
+    g.dare = null;
+    g.target = null;
+    g.toll = Boolean(g.stealChallenges) && Math.random() < 0.5; // the coin flip
     const canSteal = () => g.gifts.some((_, i) => !blocked(g, i));
     if (g.phase === 'steal') {
       for (g.active = from; g.active < g.players.length; g.active++) if (canSteal()) return g;
@@ -83,16 +91,40 @@
       }
     }
     g.phase = 'steal';
-    g.dare = null;
     return nextThief(g, 0);
+  };
+
+  // A steal is a trade: the victim gets the thief's present, so nobody is left empty-handed.
+  const trade = (g, i, how) => {
+    const thief = g.active;
+    const victim = g.gifts[i].owner;
+    const gave = g.gifts.findIndex(x => x.owner === thief);
+    g.gifts[gave].owner = victim;
+    g.gifts[i].owner = thief;
+    g.gifts[i].steals++;
+    g.log.push({ type: 'steal', by: thief, from: victim, gift: i, gave, how });
+    return nextThief(g, thief + 1);
+  };
+
+  const steal = (game, i) => {
+    if (pending(game) || blocked(game, i)) return game;
+    const g = copy(game);
+    if (!g.toll) return trade(g, i, g.stealChallenges ? 'free' : '');
+    g.target = i;
+    return deal(g);
   };
 
   const finishDare = (game, won) => {
     if (!pending(game)) return game;
     const g = copy(game);
-    g.dare.won = won;
-    g.log.push({ type: 'dare', by: g.active, won });
-    return won ? g : nextChallenger(g);
+    if (g.phase === 'win') {
+      g.dare.won = won;
+      g.log.push({ type: 'dare', by: g.active, won });
+      return won ? g : nextChallenger(g);
+    }
+    if (won) return trade(g, g.target, 'earned');
+    g.log.push({ type: 'failed', by: g.active, gift: g.target });
+    return nextThief(g, g.active + 1);
   };
 
   // Swaps the current challenge for a different one.
@@ -107,22 +139,8 @@
     return nextChallenger(g);
   };
 
-  // A steal is a trade: the victim gets the thief's present, so nobody is left empty-handed.
-  const steal = (game, i) => {
-    if (blocked(game, i)) return game;
-    const g = copy(game);
-    const thief = g.active;
-    const victim = g.gifts[i].owner;
-    const gave = g.gifts.findIndex(x => x.owner === thief);
-    g.gifts[gave].owner = victim;
-    g.gifts[i].owner = thief;
-    g.gifts[i].steals++;
-    g.log.push({ type: 'steal', by: thief, from: victim, gift: i, gave });
-    return nextThief(g, thief + 1);
-  };
-
   const keep = game => {
-    if (game.phase !== 'steal' && game.phase !== 'swap') return game;
+    if (pending(game) || (game.phase !== 'steal' && game.phase !== 'swap')) return game;
     const g = copy(game);
     g.log.push({ type: 'keep', by: g.active });
     return nextThief(g, g.active + 1);

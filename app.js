@@ -15,7 +15,7 @@
   let state = {
     guests: ['Priya', 'Marcus', 'Elena', 'Tom', 'Aisha', 'Jules'],
     sample: true,
-    opts: { maxSteals: 3, finalSwap: true, shuffled: true, challenges: true },
+    opts: { maxSteals: 3, finalSwap: true, shuffled: true, challenges: true, stealChallenges: true },
     sound: true,
     tv: false,
     game: null,
@@ -103,29 +103,32 @@
           ${check('shuffled', opts.shuffled, 'Shuffle the turn order')}
           ${check('finalSwap', opts.finalSwap, 'First player gets a final swap')}
           ${check('challenges', opts.challenges, 'Win a random challenge to pick a present')}
+          ${check('stealChallenges', opts.stealChallenges, '50/50 chance of a challenge before a steal')}
         </div>
         <button class="go" id="start" data-do="start">Start the exchange</button>
       </section></div></div>
       <section class="band rules"><h2>How it works</h2><ol>
         <li><h3>Win a present</h3><p>Beat a random challenge and you get to pick any wrapped present from the pile.</p></li>
         <li><h3>Missed? Go again</h3><p>Players without a present keep taking turns at new challenges until everybody has one.</p></li>
-        <li><h3>Start stealing</h3><p>Then each player, in order, keeps their present or trades it for someone else’s. A gift that hits the steal limit locks.</p></li>
+        <li><h3>Start stealing</h3><p>Then each player, in order, keeps their present or trades it for someone else’s. Half the time, you’ll have to win a challenge first. A gift that hits the steal limit locks.</p></li>
         <li><h3>One last swap</h3><p>Going first is a rough deal, so the first player may trade again at the very end.</p></li></ol></section>`;
   };
 
   // What just happened, then what to do now.
   const story = g => {
+    if (g.phase !== 'win' && Game.pending(g)) return `Not so fast! Win this challenge to steal ${esc(g.gifts[g.target].name)}.`;
     const last = g.log.at(-1);
     const gift = i => esc(g.gifts[i].name);
     const who = last && esc(g.players[last.by]);
     const news = !last ? 'You’re first!'
       : last.type === 'dare' ? (last.won ? 'Challenge won!' : last.by === g.active ? 'So close! Have another go.' : `No luck for ${who}, who’ll get another try.`)
       : last.type === 'open' ? `${who} opened ${gift(last.gift)}.`
+      : last.type === 'failed' ? `${who} lost the challenge, so ${gift(last.gift)} stays put.`
       : last.type === 'keep' ? `${who} is sticking with ${gift(g.gifts.findIndex(x => x.owner === last.by))}.`
-      : `${who} stole ${gift(last.gift)} from ${esc(g.players[last.from])}${last.gave >= 0 ? `, who gets ${gift(last.gave)}` : ''}!`;
+      : `${{ free: 'A free steal! ', earned: 'Challenge won! ' }[last.how] ?? ''}${who} stole ${gift(last.gift)} from ${esc(g.players[last.from])}${last.gave >= 0 ? `, who gets ${gift(last.gave)}` : ''}!`;
     const now = {
       win: Game.pending(g) ? 'Win this challenge to pick a present.' : 'Pick any wrapped present.',
-      steal: `${last?.type === 'open' ? 'Everybody has a present, so let the stealing begin! ' : ''}Steal a present or keep yours.`,
+      steal: `${last?.type === 'open' ? 'Everybody has a present, so let the stealing begin! ' : ''}${g.stealChallenges ? 'Keep yours or try to steal one. You might have to win a challenge first.' : 'Steal a present or keep yours.'}`,
       swap: 'Trade with anyone, or keep what you have.',
     }[g.phase] ?? '';
     return `${news} ${now}`;
@@ -136,7 +139,11 @@
 
   /* ---- Challenges ---- */
   const stage = dare => {
-    if (!dare.seen) return `<section class="band floor stage"><div class="fit"><p>${state.game.gifts.filter(x => x.owner !== null).length} of ${state.game.gifts.length} presents won so far</p>
+    const g = state.game;
+    const stakes = g.phase === 'win'
+      ? `${g.gifts.filter(x => x.owner !== null).length} of ${g.gifts.length} presents won so far`
+      : `Win and ${esc(g.gifts[g.target].name)} is yours. Lose and you keep what you have.`;
+    if (!dare.seen) return `<section class="band floor stage"><div class="fit"><p>${stakes}</p>
       <h2 id="reel">What will it be?</h2><button class="go" id="spin" data-do="spin">Pick my challenge</button></div></section>`;
     const c = CHALLENGES[dare.id];
     const arena = {
@@ -160,7 +167,7 @@
     stopTicker();
     play(won ? 'done' : 'steal');
     $('reroll').hidden = true;
-    $('arena').insertAdjacentHTML('beforeend', `<p role="status"><b>${text}</b></p><button class="go" id="next" data-do="finish" data-i="${won ? 1 : 0}">${won ? 'Pick my present' : 'Carry on'}</button>`);
+    $('arena').insertAdjacentHTML('beforeend', `<p role="status"><b>${text}</b></p><button class="go" id="next" data-do="finish" data-i="${won ? 1 : 0}">${!won ? 'Carry on' : state.game.phase === 'win' ? 'Pick my present' : 'Steal it!'}</button>`);
     TV.fit(state.tv);
     $('next').focus();
   };
@@ -168,7 +175,7 @@
   const playScreen = g => {
     const dare = Game.pending(g);
     const name = esc(g.players[g.active]);
-    const title = { win: dare ? `${name}, challenge time` : `${name}, pick a present`, steal: `${name}, steal or keep?`, swap: `${name}, last chance to swap` }[g.phase];
+    const title = dare && g.phase !== 'win' ? `${name}, earn that steal` : { win: dare ? `${name}, challenge time` : `${name}, pick a present`, steal: `${name}, steal or keep?`, swap: `${name}, last chance to swap` }[g.phase];
     const finished = i => (g.phase === 'win' ? Game.hasGift(g, i) : g.phase === 'steal' && i < g.active);
     const tile = (x, i) => {
       const why = Game.blocked(g, i);
@@ -182,7 +189,7 @@
     };
     return `<header class="band top"><div><p class="brand">${NAME}</p><div aria-live="polite"><h1>${title}</h1><p>${story(g)}</p></div>
         <ol class="order" aria-label="Turn order">${g.players.map((p, i) => `<li class="${i === g.active ? 'now' : finished(i) ? 'had' : ''}">${i + 1}. ${esc(p)}</li>`).join('')}</ol>
-        <div class="row">${g.phase !== 'win' ? '<button class="go" id="keep" data-do="keep">Keep my gift</button>' : ''}${tools()}<button id="quit" data-do="quit">End game</button></div></div>
+        <div class="row">${g.phase !== 'win' && !dare ? '<button class="go" id="keep" data-do="keep">Keep my gift</button>' : ''}${tools()}<button id="quit" data-do="quit">End game</button></div></div>
         ${elephant()}</header>
       ${dare ? stage(dare) : `<section class="band floor"><div class="space"><div class="gifts fit">${g.gifts.map(tile).join('')}</div></div></section>`}`;
   };
@@ -266,14 +273,23 @@
       addGuests(typed);
       if (!error && state.guests.length < 2) error = 'Add at least two guests to start.';
       if (error) return draw();
-      state.game = Game.create(state.guests, { ...state.opts, challenges: state.opts.challenges ? CHALLENGES.length : 0 });
+      state.game = Game.create(state.guests, {
+        ...state.opts,
+        challenges: state.opts.challenges ? CHALLENGES.length : 0,
+        stealChallenges: state.opts.stealChallenges ? CHALLENGES.length : 0,
+      });
       state.past = [];
       draw();
       scrollTo(0, 0);
     },
     open: i => { play('open'); showPop({ type: 'open', gift: i }); },
     rename: i => showPop({ type: 'rename', gift: i, text: state.game.gifts[i].name }),
-    steal: i => { play('steal'); move(Game.steal(state.game, i)); scrollTo({ top: 0, behavior: 'smooth' }); },
+    steal: i => {
+      const next = Game.steal(state.game, i);
+      play(Game.pending(next) ? 'open' : 'steal');
+      move(next);
+      scrollTo({ top: 0, behavior: 'smooth' });
+    },
     keep: () => move(Game.keep(state.game)),
     undo: () => { state.game = state.past.pop() ?? state.game; draw(); },
     // Only the button changes, so a running countdown keeps going.
@@ -390,7 +406,7 @@
   document.addEventListener('change', e => {
     const { id, checked, value } = e.target;
     if (id === 'maxSteals') state.opts.maxSteals = Number(value);
-    if (id === 'shuffled' || id === 'finalSwap' || id === 'challenges') state.opts[id] = checked;
+    if (id === 'shuffled' || id === 'finalSwap' || id === 'challenges' || id === 'stealChallenges') state.opts[id] = checked;
     save();
   });
 

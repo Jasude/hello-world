@@ -88,7 +88,7 @@ test('a game saved under the old rules carries on', () => {
 test('random games always finish with one gift each', () => {
   for (let run = 0; run < 500; run++) {
     const n = 2 + (run % 12);
-    let g = G.create(Array.from({ length: n }, (_, i) => 'P' + i), { maxSteals: run % 4, challenges: run % 3 });
+    let g = G.create(Array.from({ length: n }, (_, i) => 'P' + i), { maxSteals: run % 4, challenges: run % 3, stealChallenges: run % 5 });
     let moves = 0;
     while (g.phase !== 'done') {
       assert.ok(moves++ < 1000, 'game never ended');
@@ -100,4 +100,35 @@ test('random games always finish with one gift each', () => {
     }
     assert.deepEqual(owners(g).sort((a, b) => a - b), Array.from({ length: n }, (_, i) => i));
   }
+});
+
+test('a steal can take a challenge: win it and the trade happens', () => {
+  const g = { ...stealing({ stealChallenges: 5 }), toll: true };
+  const trying = G.steal(g, 2);
+  assert.ok(G.pending(trying));
+  assert.deepEqual(owners(trying), [ANN, BO, CY]);
+  assert.equal(G.keep(trying), trying);
+  assert.equal(G.steal(trying, 1), trying);
+  const won = G.finishDare(trying, true);
+  assert.deepEqual(owners(won), [CY, BO, ANN]);
+  assert.equal(won.active, BO);
+  assert.equal(G.pending(won), null);
+});
+
+test('losing a steal challenge keeps your present and ends your turn', () => {
+  const g = G.finishDare(G.steal({ ...stealing({ stealChallenges: 5 }), toll: true }, 2), false);
+  assert.deepEqual(owners(g), [ANN, BO, CY]);
+  assert.equal(g.gifts[2].steals, 0);
+  assert.equal(g.active, BO);
+});
+
+test('without the challenge a steal happens right away', () => {
+  assert.deepEqual(owners(G.steal({ ...stealing({ stealChallenges: 5 }), toll: false }, 2)), [CY, BO, ANN]);
+});
+
+test('about half of all steals take a challenge, or none when turned off', () => {
+  const count = stealChallenges => Array.from({ length: 4000 }, () => stealing({ stealChallenges })).filter(g => g.toll).length;
+  const half = count(5);
+  assert.ok(half > 1800 && half < 2200, `got ${half} of 4000`);
+  assert.equal(count(0), 0);
 });
