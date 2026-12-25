@@ -9,11 +9,14 @@ A web app for running a white elephant gift exchange on one shared screen. It sh
 
 **To play:** download the files and open `index.html` in a browser. There is nothing to install.
 
+**On a TV:** start Screen Mirroring (AirPlay) on your iPhone, iPad or Mac, press **TV mode** in the game, and hold a phone or tablet sideways.
+
 | File | What it does |
 | --- | --- |
 | `index.html` | The page, plus the elephant and Christmas village drawings |
 | `style.css` | Colors, fonts and layout |
 | `game.js` | The rules of the game |
+| `tv.js` | TV mode, which fits the game to a wide screen |
 | `challenges.js` | The list of challenges, easy to add to |
 | `app.js` | Draws the screens and handles clicks |
 | `tests/game.test.js` | Checks the rules (run `node --test`, needs Node.js) |

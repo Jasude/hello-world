@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Suarez White Elephant Party</title>
-<meta name="claude:search" content="The Suarez White Elephant Party, a party game host for a white elephant gift exchange, also called Yankee swap or dirty Santa. Add guests, then win random challenges to pick presents on one shared screen. Players without one keep trying until everybody has a present, then the stealing starts. It tracks turns, steal limits and the final swap. A snowy cartoon Christmas village with string lights, a white elephant in a Santa hat and patterned presents.">
+<meta name="claude:search" content="The Suarez White Elephant Party, a party game host for a white elephant gift exchange, also called Yankee swap or dirty Santa. Add guests, then win random challenges to pick presents on one shared screen. Players without one keep trying until everybody has a present, then the stealing starts. It tracks turns, steal limits and the final swap. A TV mode fits it all on one wide screen for AirPlay. A snowy cartoon Christmas village with string lights, a white elephant in a Santa hat and patterned presents.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Titan+One&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -102,11 +102,13 @@
   </svg>
 </template>
 
+<p id="hint" role="status" hidden>TV mode is on. Turn your phone or tablet sideways to fill the TV.</p>
 <main id="app"></main>
 <dialog id="dlg" aria-labelledby="dlgTitle"></dialog>
 
 <script src="game.js"></script>
 <script src="challenges.js"></script>
+<script src="tv.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

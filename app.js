@@ -17,6 +17,7 @@
     sample: true,
     opts: { maxSteals: 3, finalSwap: true, shuffled: true, challenges: true },
     sound: true,
+    tv: false,
     game: null,
     past: [], // earlier versions of the game, for Undo
   };
@@ -79,13 +80,17 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode */ } };
 
   /* ---- Screens ---- */
+  const tvButton = () => `<button id="tv" data-do="tv" aria-pressed="${state.tv}">${state.tv ? 'Exit TV' : 'TV mode'}</button>`;
+
   const setupScreen = () => {
     const { guests, opts, sample } = state;
     const check = (id, on, text) => `<label for="${id}"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>${text}</label>`;
     return `<div class="setup">
       <section class="hero"><div><h1>${NAME}</h1>
-        <p>Pile up the presents, win a challenge to pick one, and let the stealing begin.</p></div>${elephant()}</section>
-      <section class="panel">
+        <p>Pile up the presents, win a challenge to pick one, and let the stealing begin.</p>
+        <div class="row cast">${tvButton()}</div>
+        ${state.tv ? '' : '<p class="note">Playing on a TV? Start Screen Mirroring (AirPlay) on your iPhone, iPad or Mac, then turn on TV mode.</p>'}</div>${elephant()}</section>
+      <div class="space"><section class="panel fit">
         <h2>Who’s playing?</h2>
         <form class="add" id="addForm"><input type="text" id="guest" aria-label="Guest names" placeholder="Name, or several with commas" autocomplete="off"><button id="add">Add</button></form>
         <p class="err" role="alert">${esc(error)}</p>
@@ -100,7 +105,7 @@
           ${check('challenges', opts.challenges, 'Win a random challenge to pick a present')}
         </div>
         <button class="go" id="start" data-do="start">Start the exchange</button>
-      </section></div>
+      </section></div></div>
       <section class="band rules"><h2>How it works</h2><ol>
         <li><h3>Win a present</h3><p>Beat a random challenge and you get to pick any wrapped present from the pile.</p></li>
         <li><h3>Missed? Go again</h3><p>Players without a present keep taking turns at new challenges until everybody has one.</p></li>
@@ -127,12 +132,12 @@
   };
 
   const tools = () => `<button id="undo" data-do="undo" ${state.past.length ? '' : 'hidden'}>Undo</button>
-    <button id="sound" data-do="sound">Sound ${state.sound ? 'on' : 'off'}</button>`;
+    <button id="sound" data-do="sound">Sound ${state.sound ? 'on' : 'off'}</button>${tvButton()}`;
 
   /* ---- Challenges ---- */
   const stage = dare => {
-    if (!dare.seen) return `<section class="band floor stage"><p>${state.game.gifts.filter(x => x.owner !== null).length} of ${state.game.gifts.length} presents won so far</p>
-      <h2 id="reel">What will it be?</h2><button class="go" id="spin" data-do="spin">Pick my challenge</button></section>`;
+    if (!dare.seen) return `<section class="band floor stage"><div class="fit"><p>${state.game.gifts.filter(x => x.owner !== null).length} of ${state.game.gifts.length} presents won so far</p>
+      <h2 id="reel">What will it be?</h2><button class="go" id="spin" data-do="spin">Pick my challenge</button></div></section>`;
     const c = CHALLENGES[dare.id];
     const arena = {
       clock: '<div class="big" id="num">0.0</div><button class="go" id="clock" data-do="clock">Start</button>',
@@ -140,8 +145,8 @@
       taps: '<div class="big" id="num">0</div><button class="go" id="tap" data-do="tap">Tap to start</button>',
     }[c.play] ?? `<div class="big" id="num">${c.secs}</div><button class="go" id="timer" data-do="timer">Start the timer</button>
       <p>The room decides:</p><div class="row"><button id="won" data-do="finish" data-i="1">They did it</button><button id="lost" data-do="finish" data-i="0">Not this time</button></div>`;
-    return `<section class="band floor stage"><h2>${esc(c.name)}</h2><p>${esc(c.text)}</p>
-      <div class="arena" id="arena">${arena}</div><button class="soft" id="reroll" data-do="reroll">Give me a different one</button></section>`;
+    return `<section class="band floor stage"><div class="fit"><h2>${esc(c.name)}</h2><p>${esc(c.text)}</p>
+      <div class="arena" id="arena">${arena}</div><button class="soft" id="reroll" data-do="reroll">Give me a different one</button></div></section>`;
   };
 
   // A running countdown or mini-game. Redrawing the page always stops it.
@@ -156,6 +161,7 @@
     play(won ? 'done' : 'steal');
     $('reroll').hidden = true;
     $('arena').insertAdjacentHTML('beforeend', `<p role="status"><b>${text}</b></p><button class="go" id="next" data-do="finish" data-i="${won ? 1 : 0}">${won ? 'Pick my present' : 'Carry on'}</button>`);
+    TV.fit(state.tv);
     $('next').focus();
   };
 
@@ -178,7 +184,7 @@
         <ol class="order" aria-label="Turn order">${g.players.map((p, i) => `<li class="${i === g.active ? 'now' : finished(i) ? 'had' : ''}">${i + 1}. ${esc(p)}</li>`).join('')}</ol>
         <div class="row">${g.phase !== 'win' ? '<button class="go" id="keep" data-do="keep">Keep my gift</button>' : ''}${tools()}<button id="quit" data-do="quit">End game</button></div></div>
         ${elephant()}</header>
-      ${dare ? stage(dare) : `<section class="band floor"><div class="gifts">${g.gifts.map(tile).join('')}</div></section>`}`;
+      ${dare ? stage(dare) : `<section class="band floor"><div class="space"><div class="gifts fit">${g.gifts.map(tile).join('')}</div></div></section>`}`;
   };
 
   const doneScreen = g => {
@@ -198,10 +204,10 @@
         <div><h2>${esc(hot.map(x => x.name).join(' and '))}</h2><p>Most wanted, stolen ${times(most)}${hot.length > 1 ? ' each' : ''}</p></div>`
         : '<div><h2>Nobody stole a thing</h2><p>The politest white elephant ever played.</p></div>'}
         ${slow > 1 ? `<div><h2>${esc(g.players.filter((_, i) => tries[i] === slow).join(' and '))}</h2><p>Never gave up, winning a present on try ${slow}</p></div>` : ''}</section>
-      <section class="band floor"><div class="card"><h2>Who got what</h2><ul class="haul">${g.players.map((p, i) => {
+      <section class="band floor"><div class="card"><h2>Who got what</h2><div class="space"><ul class="haul fit">${g.players.map((p, i) => {
         const at = g.gifts.findIndex(x => x.owner === i);
         return `<li>${giftSvg(at, true)}<div><b>${esc(g.gifts[at].name)}</b>${esc(p)}</div></li>`;
-      }).join('')}</ul></div></section>`;
+      }).join('')}</ul></div></div></section>`;
   };
 
   const draw = () => {
@@ -209,6 +215,7 @@
     const g = state.game;
     stopTicker();
     $('app').innerHTML = !g ? setupScreen() : g.phase === 'done' ? doneScreen(g) : playScreen(g);
+    TV.fit(state.tv);
     if (focused) $(focused)?.focus({ preventScroll: true });
     save();
   };
@@ -335,6 +342,14 @@
       $('num').textContent = ++mini.taps;
       if (mini.taps >= 30) { $('tap').hidden = true; verdict(true, '30 taps. Those are fast fingers!'); }
     },
+    tv: () => {
+      state.tv = !state.tv;
+      TV.fullscreen(state.tv);
+      TV.awake(state.tv);
+      // Keep a challenge that's under way; only the button needs to change.
+      for (const b of document.querySelectorAll('#tv')) b.textContent = state.tv ? 'Exit TV' : 'TV mode';
+      if (mini) { TV.fit(state.tv); save(); } else draw();
+    },
     quit: () => showPop({ type: 'quit' }),
     again: () => { state.game = null; state.past = []; draw(); scrollTo(0, 0); },
     cancel: closePop,
@@ -380,6 +395,13 @@
   });
 
   $('dlg').addEventListener('close', () => { pop = null; });
+
+  // Refit when the device turns, but not when an on-screen keyboard opens.
+  const typing = () => document.activeElement?.matches('input[type=text]');
+  addEventListener('resize', () => { if (!typing()) TV.fit(state.tv); });
+  document.addEventListener('focusout', () => setTimeout(() => { if (!typing()) TV.fit(state.tv); }, 300));
+  document.addEventListener('visibilitychange', () => { if (state.tv) TV.awake(true); });
+  document.fonts?.ready.then(() => TV.fit(state.tv));
 
   /* ---- Start up ---- */
   const boot = kept => {
