@@ -1,0 +1,9 @@
+{
+  "name": "The Suarez White Elephant Party",
+  "short_name": "Suarez Party",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "background_color": "#172a6e",
+  "theme_color": "#172a6e",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}

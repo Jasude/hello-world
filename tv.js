@@ -1,5 +1,5 @@
 // TV mode: fits each screen on one wide page, with no scrolling, for AirPlay or a TV cable.
-// The page is laid out on an imaginary screen at least 1200 x 675, then scaled to fit the
+// The page is laid out on an imaginary screen of a set size, then scaled to fit the
 // real one. A phone, a laptop and a TV all end up showing the same picture.
 {
   const root = document.documentElement;
@@ -65,10 +65,23 @@
     for (const el of all('.order [hidden]')) el.hidden = false;
     if (!on || !wide) return;
 
-    const zoom = Math.min(innerWidth / 1200, innerHeight / 675);
+    // The scene runs edge to edge, but the game stays clear of notches and app buttons.
+    const safe = getComputedStyle(document.getElementById('safe'));
+    const edge = (side, least) => Math.max(parseFloat(safe[`padding${side}`]) || 0, least);
+    const pads = z => ({ top: edge('Top', 72 * z), right: edge('Right', 24 * z), bottom: edge('Bottom', 18 * z), left: edge('Left', 24 * z) });
+    // The game itself needs 1150 x 585. Find the biggest zoom where that fits.
+    let zoom = Math.min(innerWidth / 1150, innerHeight / 585);
+    let pad = pads(zoom);
+    while (pad.left + pad.right + 1150 * zoom > innerWidth || pad.top + pad.bottom + 585 * zoom > innerHeight) {
+      zoom *= .99;
+      pad = pads(zoom);
+    }
     root.style.setProperty('--zoom', zoom);
     root.style.setProperty('--wide', `${innerWidth / zoom}px`);
     root.style.setProperty('--tall', `${innerHeight / zoom}px`);
+    for (const side in pad) root.style.setProperty(`--${side}`, `${pad[side] / zoom}px`);
+    // With a tall strip at the top, the game's name moves up there to free some room.
+    root.classList.toggle('strip', pad.top / zoom > 110);
 
     for (const list of all('.order')) fitOrder(list);
     for (const el of all('.gifts')) fitGrid(el, 190, 18, 1.5);

@@ -9,7 +9,7 @@ A web app for running a white elephant gift exchange on one shared screen. It sh
 
 **To play:** download the files and open `index.html` in a browser. There is nothing to install.
 
-**On a TV:** start Screen Mirroring (AirPlay) on your iPhone, iPad or Mac, press **TV mode** in the game, and hold a phone or tablet sideways.
+**On a TV:** start Screen Mirroring (AirPlay) on your iPhone, iPad or Mac, press **TV mode** in the game, and hold a phone or tablet sideways. If the game is hosted on a website, open it in Safari and choose Share, then Add to Home Screen, to play with no browser bars.
 
 | File | What it does |
 | --- | --- |
@@ -17,6 +17,7 @@ A web app for running a white elephant gift exchange on one shared screen. It sh
 | `style.css` | Colors, fonts and layout |
 | `game.js` | The rules of the game |
 | `tv.js` | TV mode, which fits the game to a wide screen |
+| `manifest.json`, `icon.png` | Home Screen app name and icon |
 | `challenges.js` | The list of challenges, easy to add to |
 | `app.js` | Draws the screens and handles clicks |
 | `tests/game.test.js` | Checks the rules (run `node --test`, needs Node.js) |

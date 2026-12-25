@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <title>Suarez White Elephant Party</title>
 <meta name="claude:search" content="The Suarez White Elephant Party, a party game host for a white elephant gift exchange, also called Yankee swap or dirty Santa. Add guests, then win random challenges to pick presents on one shared screen. Players without one keep trying until everybody has a present, then the stealing starts. It tracks turns, steal limits and the final swap. A TV mode fits it all on one wide screen for AirPlay. A snowy cartoon Christmas village with string lights, a white elephant in a Santa hat and patterned presents.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Lets Add to Home Screen open the game with no browser bars -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Suarez Party">
+<meta name="theme-color" content="#172a6e">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Titan+One&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -54,7 +62,7 @@
     <g opacity=".85"><use href="#tree" transform="translate(300 520) scale(.5)"/><use href="#tree" transform="translate(370 535) scale(.38)"/><use href="#tree" transform="translate(1010 520) scale(.48)"/><use href="#tree" transform="translate(1290 520) scale(.55)"/></g>
     <path d="M0 640q260-90 560-20t560-10 480 10v280H0z" fill="#b4d7f5"/>
     <use href="#house" transform="translate(700 640) scale(.95)"/><use href="#house" transform="translate(1370 625) scale(.8)"/>
-    <use href="#tree" transform="translate(130 640)"/><use href="#tree" transform="translate(880 640) scale(.8)"/><use href="#tree" transform="translate(1500 650) scale(1.1)"/><use href="#tree" transform="translate(1190 640) scale(.7)"/>
+    <use href="#tree" transform="translate(130 640) scale(.8)"/><use href="#tree" transform="translate(880 640) scale(.8)"/><use href="#tree" transform="translate(1500 650) scale(1.1)"/><use href="#tree" transform="translate(1190 640) scale(.7)"/>
     <path d="M0 740q300-90 640-20t960-30v210H0z" fill="#dff0ff"/>
     <g transform="translate(980 770)"><ellipse cy="4" rx="80" ry="12" fill="#b4d7f5"/><circle cy="-46" r="54" fill="#fff"/><path d="M50-66A54 54 0 0 1-30 -3 60 60 0 0 0 50-66z" fill="#cfe3f7"/><circle cy="-126" r="38" fill="#fff"/><path d="M-36-98q36 22 72 0l3 14q-39 24-78 0z" fill="#35a86f"/><path d="M14-86h18l6 42H18z" fill="#24875a"/><path d="M-32-156h64v10h-64zM-22-198h44v44h-44z" fill="#14204a"/><path d="M-22-168h44v10h-44z" fill="#e0263c"/><circle cx="-12" cy="-132" r="5" fill="#14204a"/><circle cx="12" cy="-132" r="5" fill="#14204a"/><path d="M0-126l34 8-34 6z" fill="#ff8a2a"/><path d="M-52-70l-44-30M52-70l44-34" stroke="#7a4526" stroke-width="7" stroke-linecap="round"/><circle cy="-60" r="5" fill="#14204a"/><circle cy="-36" r="5" fill="#14204a"/></g>
     <use href="#cane" transform="translate(560 790)"/><use href="#cane" transform="translate(240 810) scale(1.1)"/><use href="#cane" transform="translate(1290 800) scale(-1.1 1.1)"/>
@@ -102,6 +110,7 @@
   </svg>
 </template>
 
+<div id="safe" aria-hidden="true"></div>
 <p id="hint" role="status" hidden>TV mode is on. Turn your phone or tablet sideways to fill the TV.</p>
 <main id="app"></main>
 <dialog id="dlg" aria-labelledby="dlgTitle"></dialog>
