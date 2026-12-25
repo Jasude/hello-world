@@ -1,5 +1,6 @@
 // Draws the page and handles clicks. The rules live in game.js.
 {
+  const NAME = 'The Suarez White Elephant Party';
   const KEY = 'white-elephant';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -82,8 +83,8 @@
     const { guests, opts, sample } = state;
     const check = (id, on, text) => `<label for="${id}"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>${text}</label>`;
     return `<div class="setup">
-      <section class="hero"><div><h1>White elephant party</h1>
-        <p>Pile up the presents, put this on a screen everyone can see, and let the stealing begin.</p></div>${elephant()}</section>
+      <section class="hero"><div><h1>${NAME}</h1>
+        <p>Pile up the presents, win a challenge to pick one, and let the stealing begin.</p></div>${elephant()}</section>
       <section class="panel">
         <h2>Who’s playing?</h2>
         <form class="add" id="addForm"><input type="text" id="guest" aria-label="Guest names" placeholder="Name, or several with commas" autocomplete="off"><button id="add">Add</button></form>
@@ -165,15 +166,15 @@
     const finished = i => (g.phase === 'win' ? Game.hasGift(g, i) : g.phase === 'steal' && i < g.active);
     const tile = (x, i) => {
       const why = Game.blocked(g, i);
-      if (why === 'wrapped') return `<div class="gift"><button class="pick" id="g${i}" data-do="open" data-i="${i}">${giftSvg(i)}<b>Gift ${i + 1}</b><span class="act">Open</span></button></div>`;
+      if (why === 'wrapped') return `<div class="gift"><button class="pick" id="g${i}" data-do="open" data-i="${i}">${giftSvg(i)}<span class="tag"><b>Gift ${i + 1}</b><span class="act">Open</span></span></button></div>`;
       const left = g.maxSteals - x.steals;
       const label = { yours: 'Yours', locked: 'Locked' }[why] ?? '';
-      return `<div class="gift"><button class="pick" id="g${i}" data-do="steal" data-i="${i}" ${why ? 'disabled' : ''}>${giftSvg(i, true)}<b>${esc(x.name)}</b>
+      return `<div class="gift"><button class="pick" id="g${i}" data-do="steal" data-i="${i}" ${why ? 'disabled' : ''}>${giftSvg(i, true)}<span class="tag"><b>${esc(x.name)}</b>
         <span>${esc(g.players[x.owner])} has it</span>${g.maxSteals && left > 0 ? `<span>${left} ${left === 1 ? 'steal' : 'steals'} left</span>` : ''}
-        ${why ? `<span class="no">${label}</span>` : `<span class="act">${g.phase === 'swap' ? 'Swap' : 'Steal'}</span>`}</button>
+        ${why ? `<span class="no">${label}</span>` : `<span class="act">${g.phase === 'swap' ? 'Swap' : 'Steal'}</span>`}</span></button>
         <button class="edit" id="e${i}" data-do="rename" data-i="${i}" aria-label="Rename ${esc(x.name)}">Rename</button></div>`;
     };
-    return `<header class="band top"><div><div aria-live="polite"><h1>${title}</h1><p>${story(g)}</p></div>
+    return `<header class="band top"><div><p class="brand">${NAME}</p><div aria-live="polite"><h1>${title}</h1><p>${story(g)}</p></div>
         <ol class="order" aria-label="Turn order">${g.players.map((p, i) => `<li class="${i === g.active ? 'now' : finished(i) ? 'had' : ''}">${i + 1}. ${esc(p)}</li>`).join('')}</ol>
         <div class="row">${g.phase !== 'win' ? '<button class="go" id="keep" data-do="keep">Keep my gift</button>' : ''}${tools()}<button id="quit" data-do="quit">End game</button></div></div>
         ${elephant()}</header>
@@ -190,17 +191,17 @@
     const tries = g.players.map((_, i) => g.log.filter(x => x.type === 'dare' && x.by === i).length);
     const slow = Math.max(...tries);
     const times = n => n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
-    return `<header class="band top"><div><div aria-live="polite"><h1>That’s a wrap!</h1><p>${story(g)}</p></div>
+    return `<header class="band top"><div><p class="brand">${NAME}</p><div aria-live="polite"><h1>That’s a wrap!</h1><p>${story(g)}</p></div>
         <div class="row"><button class="go" id="again" data-do="again">Play again</button><button id="copy" data-do="copy">Copy results</button>${tools()}</div></div>${elephant()}</header>
       <section class="band awards">${steals.length ? `
         <div><h2>${esc(thieves.join(' and '))}</h2><p>${thieves.length > 1 ? 'Tied for sneakiest thief, stealing' : 'Sneakiest thief, stealing'} ${times(top)}</p></div>
         <div><h2>${esc(hot.map(x => x.name).join(' and '))}</h2><p>Most wanted, stolen ${times(most)}${hot.length > 1 ? ' each' : ''}</p></div>`
         : '<div><h2>Nobody stole a thing</h2><p>The politest white elephant ever played.</p></div>'}
         ${slow > 1 ? `<div><h2>${esc(g.players.filter((_, i) => tries[i] === slow).join(' and '))}</h2><p>Never gave up, winning a present on try ${slow}</p></div>` : ''}</section>
-      <section class="band floor"><h2>Who got what</h2><ul class="haul">${g.players.map((p, i) => {
+      <section class="band floor"><div class="card"><h2>Who got what</h2><ul class="haul">${g.players.map((p, i) => {
         const at = g.gifts.findIndex(x => x.owner === i);
         return `<li>${giftSvg(at, true)}<div><b>${esc(g.gifts[at].name)}</b>${esc(p)}</div></li>`;
-      }).join('')}</ul></section>`;
+      }).join('')}</ul></div></section>`;
   };
 
   const draw = () => {
@@ -344,7 +345,7 @@
     },
     copy: async () => {
       const g = state.game;
-      const text = g.players.map((p, i) => `${p}: ${g.gifts.find(x => x.owner === i).name}`).join('\n');
+      const text = `${NAME}\n` + g.players.map((p, i) => `${p}: ${g.gifts.find(x => x.owner === i).name}`).join('\n');
       try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copied'; }
       catch { $('copy').textContent = 'Copy was blocked'; }
     },
