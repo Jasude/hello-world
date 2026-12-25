@@ -13,8 +13,18 @@
     return a;
   };
 
+  // Deals one random challenge number to each player, with no repeats until all are used.
+  const deal = (players, total, rng) => {
+    let deck = [];
+    return Array.from({ length: players }, () => {
+      if (!deck.length) deck = shuffle([...Array(total).keys()], rng);
+      return { id: deck.pop(), won: null, prize: '' };
+    });
+  };
+
+  // challenges: how many challenges there are to pick from (0 = play without them).
   // maxSteals: how often one gift can be stolen before it locks (0 = no limit).
-  const create = (names, { maxSteals = 3, finalSwap = true, shuffled = true } = {}, rng) => ({
+  const create = (names, { maxSteals = 3, finalSwap = true, shuffled = true, challenges = 0 } = {}, rng) => ({
     players: shuffled ? shuffle(names, rng) : [...names],
     gifts: names.map(() => ({ name: '', owner: null, steals: 0 })),
     maxSteals,
@@ -22,17 +32,36 @@
     turn: 0,        // whose number was called
     active: 0,      // who is choosing now (changes when someone is stolen from)
     stolenNow: [],  // gifts already stolen this turn, so they can't be stolen straight back
+    dares: challenges ? deal(names.length, challenges, rng) : [], // one challenge per player
+    shields: {},    // player: the last turn their steal shield covers
     phase: 'play',  // play, then swap (first player's last chance), then done
     log: [],
   });
+
+  // The challenge that must be finished before this turn's gift is chosen, if any.
+  const pending = g => {
+    const dare = g.phase === 'play' && g.dares?.[g.turn];
+    return dare && dare.won === null ? dare : null;
+  };
+
+  const finishDare = (game, won, prize = '', shield = false) => {
+    if (!pending(game)) return game;
+    const g = copy(game);
+    Object.assign(g.dares[g.turn], { won, prize: won ? prize : '' });
+    if (won && shield) g.shields[g.turn] = g.turn + 1; // safe through the next turn
+    g.log.push({ type: 'dare', by: g.turn, won, prize });
+    return g;
+  };
 
   // Why a gift can't be stolen right now, or '' if it can.
   const blocked = (g, i) => {
     const gift = g.gifts[i];
     if (g.phase === 'done') return 'over';
+    if (pending(g)) return 'challenge first';
     if (gift.owner === null) return 'wrapped';
     if (gift.owner === g.active) return 'yours';
     if (g.maxSteals && gift.steals >= g.maxSteals) return 'locked';
+    if (g.shields?.[gift.owner] >= g.turn) return 'shielded';
     if (g.stolenNow.includes(i)) return 'just stolen';
     return '';
   };
@@ -51,7 +80,7 @@
   };
 
   const open = (game, i, name) => {
-    if (game.phase !== 'play' || game.gifts[i].owner !== null) return game;
+    if (game.phase !== 'play' || pending(game) || game.gifts[i].owner !== null) return game;
     const g = copy(game);
     g.gifts[i].name = name;
     g.gifts[i].owner = g.active;
@@ -92,7 +121,7 @@
     return g;
   };
 
-  const Game = { create, shuffle, blocked, open, steal, keep, rename };
+  const Game = { create, shuffle, blocked, pending, finishDare, open, steal, keep, rename };
   if (typeof module !== 'undefined') module.exports = Game; // for the tests
   else window.Game = Game;                                  // for the web page
 }

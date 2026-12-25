@@ -74,6 +74,22 @@ input[type=checkbox] { width: 24px; min-height: 24px; height: 24px; accent-color
 .pick .no { margin-top: 6px; font-weight: 700; padding: 4px 0; }
 .gift .edit { background: none; color: var(--ink); text-decoration: underline; font-size: 15px; align-self: center; }
 
+/* Challenges */
+.stage { background: var(--sun); display: grid; place-content: center; justify-items: center; text-align: center; gap: 18px; grid-template-columns: minmax(0, 680px); }
+.stage h2 { font-size: clamp(32px, 5vw, 52px); }
+.stage p { font-size: 20px; max-width: 44ch; }
+.stage .row { justify-content: center; }
+.stage .go { background: var(--red); color: #fff; }
+.arena { display: grid; gap: 14px; justify-items: center; width: 100%; }
+.big { font: clamp(64px, 12vw, 120px)/1 var(--show); font-variant-numeric: tabular-nums; }
+.boxes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: 100%; max-width: 520px; }
+.boxes button { background: none; padding: 0; color: var(--ink); }
+.boxes svg { width: 100%; overflow: visible; }
+.boxes .miss { opacity: .4; }
+#tap { min-height: 110px; min-width: 220px; touch-action: manipulation; }
+textarea { width: 100%; min-height: 150px; font: inherit; color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 14px; resize: vertical; margin: 6px 0; }
+summary { cursor: pointer; min-height: 44px; padding-block: 9px; font-weight: 500; }
+
 /* Results */
 .haul { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 8px 32px; }
 .haul li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 14px; align-items: center; padding: 8px 0; border-bottom: 3px solid var(--rose); overflow-wrap: anywhere; }

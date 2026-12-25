@@ -48,10 +48,11 @@ test('the final swap can be turned off', () => {
 test('random games always finish with one gift each', () => {
   for (let run = 0; run < 500; run++) {
     const n = 2 + (run % 12);
-    let g = G.create(Array.from({ length: n }, (_, i) => 'P' + i), { maxSteals: run % 4 });
+    let g = G.create(Array.from({ length: n }, (_, i) => 'P' + i), { maxSteals: run % 4, challenges: run % 3 });
     let moves = 0;
     while (g.phase !== 'done') {
       assert.ok(moves++ < 1000, 'game never ended');
+      if (G.pending(g)) { g = G.finishDare(g, Math.random() < 0.5, 'Prize', Math.random() < 0.5); continue; }
       const can = g.gifts.map((_, i) => i).filter(i => !G.blocked(g, i));
       if (can.length && Math.random() < 0.7) g = G.steal(g, can[Math.floor(Math.random() * can.length)]);
       else if (g.phase === 'swap') g = G.keep(g);
@@ -60,4 +61,30 @@ test('random games always finish with one gift each', () => {
     assert.equal(new Set(g.gifts.map(x => x.owner)).size, n);
     assert.ok(!g.gifts.some(x => x.owner === null));
   }
+});
+
+test('every player gets exactly one challenge, before choosing a gift', () => {
+  let g = start({ challenges: 5 });
+  assert.equal(new Set(g.dares.map(d => d.id)).size, 3);
+  for (const i of [0, 1, 2]) {
+    assert.ok(G.pending(g));
+    assert.equal(G.open(g, i, 'Gift'), g);
+    g = G.finishDare(g, false);
+    assert.equal(G.pending(g), null);
+    g = G.open(g, i, 'Gift');
+  }
+  assert.deepEqual(g.log.filter(x => x.type === 'dare').map(x => x.by), [ANN, BO, CY]);
+});
+
+test('challenges only repeat once they have all been used', () => {
+  const g = G.create(['A', 'B', 'C', 'D', 'E', 'F'], { challenges: 3 });
+  assert.deepEqual(g.dares.map(d => d.id).sort(), [0, 0, 1, 1, 2, 2]);
+});
+
+test('a steal shield lasts through the next turn only', () => {
+  let g = G.finishDare(start({ challenges: 5 }), true, 'Shield', true);
+  g = G.finishDare(G.open(g, 0, 'Socks'), false);
+  assert.equal(G.blocked(g, 0), 'shielded');
+  g = G.finishDare(G.open(g, 1, 'Mug'), false);
+  assert.equal(G.blocked(g, 0), '');
 });

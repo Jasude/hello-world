@@ -14,7 +14,8 @@
   let state = {
     guests: ['Priya', 'Marcus', 'Elena', 'Tom', 'Aisha', 'Jules'],
     sample: true,
-    opts: { maxSteals: 3, finalSwap: true, shuffled: true },
+    opts: { maxSteals: 3, finalSwap: true, shuffled: true, challenges: true },
+    prizes: PRIZES.join('\n'), // one per line, edited on the setup screen
     sound: true,
     game: null,
     past: [], // earlier versions of the game, for Undo
@@ -49,6 +50,7 @@
          <text x="${x + 24}" y="${y + h - 17}" text-anchor="middle" font-family="Titan One, sans-serif" font-size="19" fill="#3a0a1c">${i + 1}</text>`;
     return `<svg viewBox="0 -14 200 194" aria-hidden="true">${art}</svg>`;
   };
+  const SHIELD = 'Steal shield: your gift is safe until the next player’s turn is over';
   const elephant = () => $('elephant').innerHTML;
 
   /* ---- Sound: made in code, so there are no audio files ---- */
@@ -96,11 +98,16 @@
             <select id="maxSteals">${[[1, '1'], [2, '2'], [3, '3'], [0, 'No limit']].map(([v, t]) => `<option value="${v}" ${v === opts.maxSteals ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
           ${check('shuffled', opts.shuffled, 'Shuffle the turn order')}
           ${check('finalSwap', opts.finalSwap, 'First player gets a final swap')}
+          ${check('challenges', opts.challenges, 'Start every turn with a random challenge')}
+          <details id="prizeBox"><summary>Edit the challenge prizes</summary>
+            <label for="prizes">One prize per line</label><textarea id="prizes">${esc(state.prizes)}</textarea>
+            <p class="note">The app also hands out a steal shield, which protects a gift for one turn.</p></details>
         </div>
         <button class="go" id="start" data-do="start">Start the exchange</button>
       </section></div>
       <section class="band rules"><h2>How it works</h2><ol>
-        <li><h3>Open or steal</h3><p>On your turn, unwrap a gift from the pile or take one somebody already opened.</p></li>
+        <li><h3>Win a prize</h3><p>Each turn starts with a random challenge. Pull it off and the app draws you a prize.</p></li>
+        <li><h3>Open or steal</h3><p>Win or lose, you then unwrap a gift from the pile or take one somebody already opened.</p></li>
         <li><h3>Robbed? Go again</h3><p>If your gift is stolen, open another or steal from someone else. You can’t grab the same gift straight back.</p></li>
         <li><h3>Gifts lock</h3><p>Once a gift hits the steal limit, its owner keeps it for good.</p></li>
         <li><h3>One last swap</h3><p>Going first is a rough deal, so the first player may trade at the very end.</p></li></ol></section>`;
@@ -111,32 +118,70 @@
     if (!last) return 'Pick any present to start the party.';
     const who = esc(g.players[last.by]);
     if (last.type === 'steal') return `${who} stole ${esc(g.gifts[last.gift].name)} from ${esc(g.players[last.from])}! ${g.phase === 'play' ? 'Open a new gift or steal a different one.' : ''}`;
+    if (last.type === 'dare') return last.won ? `Prize won! ${esc(last.prize)}. Now choose a gift.` : 'No prize this time, but you still get a gift. Choose one.';
     if (last.type === 'keep') return `${who} is sticking with it.`;
-    return `${who} opened ${esc(g.gifts[last.gift].name)}. ${g.phase === 'swap' ? 'Trade with anyone, or keep what you have.' : 'Open a gift or steal one.'}`;
+    return `${who} opened ${esc(g.gifts[last.gift].name)}. ${g.phase === 'swap' ? 'Trade with anyone, or keep what you have.' : Game.pending(g) ? 'Now for a new challenge.' : 'Open a gift or steal one.'}`;
   };
 
   const tools = () => `<button id="undo" data-do="undo" ${state.past.length ? '' : 'hidden'}>Undo</button>
     <button id="sound" data-do="sound">Sound ${state.sound ? 'on' : 'off'}</button>`;
 
+  /* ---- Challenges ---- */
+  const stage = dare => {
+    if (!dare.seen) return `<section class="band floor stage"><p>Win your challenge and you win a prize.</p>
+      <h2 id="reel">What will it be?</h2><button class="go" id="spin" data-do="spin">Pick my challenge</button></section>`;
+    const c = CHALLENGES[dare.id];
+    const arena = {
+      clock: '<div class="big" id="num">0.0</div><button class="go" id="clock" data-do="clock">Start</button>',
+      boxes: `<div class="boxes">${[0, 1, 2].map(i => `<button id="b${i}" data-do="box" data-i="${i}" aria-label="Box ${i + 1}">${giftSvg(i)}</button>`).join('')}</div>`,
+      taps: '<div class="big" id="num">0</div><button class="go" id="tap" data-do="tap">Tap to start</button>',
+    }[c.play] ?? `<div class="big" id="num">${c.secs}</div><button class="go" id="timer" data-do="timer">Start the timer</button>
+      <p>The room decides:</p><div class="row"><button id="won" data-do="finish" data-i="1">They did it</button><button id="lost" data-do="finish" data-i="0">Not this time</button></div>`;
+    return `<section class="band floor stage"><h2>${esc(c.name)}</h2><p>${esc(c.text)}</p>
+      <div class="arena" id="arena">${arena}</div><button class="soft" id="reroll" data-do="reroll">Give me a different one</button></section>`;
+  };
+
+  // A running countdown or mini-game. Redrawing the page always stops it.
+  let ticker, mini = null;
+  const stopTicker = () => { clearInterval(ticker); mini = null; };
+  const every = fn => { clearInterval(ticker); ticker = setInterval(fn, 50); };
+  const since = () => (performance.now() - mini.from) / 1000;
+
+  // Mini-games announce their own result, then wait for one tap to carry on.
+  const verdict = (won, text) => {
+    stopTicker();
+    play(won ? 'done' : 'steal');
+    $('reroll').hidden = true;
+    $('arena').insertAdjacentHTML('beforeend', `<p role="status"><b>${text}</b></p><button class="go" id="next" data-do="finish" data-i="${won ? 1 : 0}">${won ? 'Claim my prize' : 'On to the gifts'}</button>`);
+    $('next').focus();
+  };
+
+  const drawPrize = g => {
+    const all = [SHIELD, ...state.prizes.split('\n').map(s => s.trim()).filter(Boolean)];
+    const fresh = all.filter(p => !g.dares.some(d => d.prize === p));
+    return Game.shuffle(fresh.length ? fresh : all)[0];
+  };
+
   const playScreen = g => {
+    const dare = Game.pending(g);
     const name = esc(g.players[g.active]);
     const robbed = g.phase === 'play' && g.active !== g.turn || g.stolenNow.length;
-    const title = g.phase === 'swap' ? `${name}, last chance to swap` : robbed ? `${name}, you’ve been robbed` : `${name}, you’re up`;
+    const title = g.phase === 'swap' ? `${name}, last chance to swap` : robbed ? `${name}, you’ve been robbed` : dare ? `${name}, challenge time` : `${name}, you’re up`;
     const tile = (x, i) => {
       const why = Game.blocked(g, i);
       if (why === 'wrapped') return `<div class="gift"><button class="pick" id="g${i}" data-do="open" data-i="${i}">${giftSvg(i)}<b>Gift ${i + 1}</b><span class="act">Open</span></button></div>`;
       const left = g.maxSteals - x.steals;
-      const label = { yours: 'Yours', locked: 'Locked', 'just stolen': 'Just stolen' }[why];
+      const label = { yours: 'Yours', locked: 'Locked', shielded: 'Shielded', 'just stolen': 'Just stolen' }[why];
       return `<div class="gift"><button class="pick" id="g${i}" data-do="steal" data-i="${i}" ${why ? 'disabled' : ''}>${giftSvg(i, true)}<b>${esc(x.name)}</b>
         <span>${esc(g.players[x.owner])} has it</span>${g.maxSteals && left > 0 ? `<span>${left} ${left === 1 ? 'steal' : 'steals'} left</span>` : ''}
         ${why ? `<span class="no">${label}</span>` : `<span class="act">${g.phase === 'swap' ? 'Swap' : 'Steal'}</span>`}</button>
         <button class="edit" id="e${i}" data-do="rename" data-i="${i}" aria-label="Rename ${esc(x.name)}">Rename</button></div>`;
     };
-    return `<header class="band top"><div><div aria-live="polite"><h1>${title}</h1><p>${story(g)}</p></div>
+    return `<header class="band top"><div><div aria-live="polite"><h1>${title}</h1><p>${dare && !g.log.length ? 'You’re first. Beat the challenge, then pick a gift.' : story(g)}</p></div>
         <ol class="order" aria-label="Turn order">${g.players.map((p, i) => `<li class="${i === g.active ? 'now' : i < g.turn ? 'had' : ''}">${i + 1}. ${esc(p)}</li>`).join('')}</ol>
         <div class="row">${g.phase === 'swap' ? '<button class="go" id="keep" data-do="keep">Keep my gift</button>' : ''}${tools()}<button id="quit" data-do="quit">End game</button></div></div>
         ${elephant()}</header>
-      <section class="band floor"><div class="gifts">${g.gifts.map(tile).join('')}</div></section>`;
+      ${dare ? stage(dare) : `<section class="band floor"><div class="gifts">${g.gifts.map(tile).join('')}</div></section>`}`;
   };
 
   const doneScreen = g => {
@@ -155,13 +200,14 @@
         : '<div><h2>Nobody stole a thing</h2><p>The politest white elephant ever played.</p></div>'}</section>
       <section class="band floor"><h2>Who got what</h2><ul class="haul">${g.players.map((p, i) => {
         const at = g.gifts.findIndex(x => x.owner === i);
-        return `<li>${giftSvg(at, true)}<div><b>${esc(g.gifts[at].name)}</b>${esc(p)}</div></li>`;
+        return `<li>${giftSvg(at, true)}<div><b>${esc(g.gifts[at].name)}</b>${esc(p)}${g.dares?.[i]?.prize ? `<div class="note">Challenge prize: ${esc(g.dares[i].prize)}</div>` : ''}</div></li>`;
       }).join('')}</ul></section>`;
   };
 
   const draw = () => {
     const focused = document.activeElement?.id;
     const g = state.game;
+    stopTicker();
     $('app').innerHTML = !g ? setupScreen() : g.phase === 'done' ? doneScreen(g) : playScreen(g);
     if (focused) $(focused)?.focus({ preventScroll: true });
     save();
@@ -213,7 +259,7 @@
       addGuests(typed);
       if (!error && state.guests.length < 2) error = 'Add at least two guests to start.';
       if (error) return draw();
-      state.game = Game.create(state.guests, state.opts);
+      state.game = Game.create(state.guests, { ...state.opts, challenges: state.opts.challenges ? CHALLENGES.length : 0 });
       state.past = [];
       draw();
       scrollTo(0, 0);
@@ -223,7 +269,79 @@
     steal: i => { play('steal'); move(Game.steal(state.game, i)); scrollTo({ top: 0, behavior: 'smooth' }); },
     keep: () => move(Game.keep(state.game)),
     undo: () => { state.game = state.past.pop() ?? state.game; draw(); },
-    sound: () => { state.sound = !state.sound; draw(); },
+    // Only the button changes, so a running countdown keeps going.
+    sound: () => { state.sound = !state.sound; $('sound').textContent = `Sound ${state.sound ? 'on' : 'off'}`; save(); },
+    spin: () => {
+      const dare = Game.pending(state.game);
+      const land = () => { dare.seen = true; draw(); play('open'); };
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return land();
+      $('spin').disabled = true;
+      mini = { from: performance.now() };
+      const names = Game.shuffle(CHALLENGES.map(c => c.name));
+      every(() => {
+        if (since() > 1.5) return land();
+        $('reel').textContent = names[Math.floor(since() * 12) % names.length];
+      });
+    },
+    reroll: () => {
+      const { dares } = state.game;
+      const all = CHALLENGES.map((_, i) => i).filter(i => i !== Game.pending(state.game).id);
+      const fresh = all.filter(i => !dares.some(d => d.id === i));
+      Game.pending(state.game).id = Game.shuffle(fresh.length ? fresh : all)[0];
+      draw();
+    },
+    finish: won => {
+      const prize = won ? drawPrize(state.game) : '';
+      if (won) play('done');
+      move(Game.finishDare(state.game, Boolean(won), prize, prize === SHIELD));
+      scrollTo(0, 0);
+    },
+    timer: () => {
+      const { secs } = CHALLENGES[Game.pending(state.game).id];
+      mini = { from: performance.now() };
+      $('timer').textContent = 'Restart the timer';
+      every(() => {
+        const left = Math.max(0, secs - since());
+        $('num').textContent = left ? Math.ceil(left) : 'Time!';
+        if (!left) { stopTicker(); play('steal'); }
+      });
+    },
+    clock: () => {
+      if (!mini) {
+        mini = { from: performance.now() };
+        $('clock').textContent = 'Stop';
+        $('reroll').hidden = true;
+        return every(() => { $('num').textContent = since() < 3 ? since().toFixed(1) : '?'; });
+      }
+      const time = since();
+      $('clock').hidden = true;
+      $('num').textContent = time.toFixed(2);
+      verdict(Math.abs(time - 7) <= .5, Math.abs(time - 7) <= .5 ? 'So close to 7 it counts!' : time < 7 ? 'Too early!' : 'Too late!');
+    },
+    box: i => {
+      const at = Math.floor(Math.random() * 3);
+      for (const n of [0, 1, 2]) {
+        $(`b${n}`).disabled = true;
+        if (n === at) $(`b${n}`).innerHTML = elephant();
+        else $(`b${n}`).className = 'miss';
+      }
+      verdict(i === at, i === at ? 'You found the elephant!' : `The elephant was in box ${at + 1}.`);
+    },
+    tap: () => {
+      if (!mini) {
+        mini = { from: performance.now(), taps: 0 };
+        $('reroll').hidden = true;
+        every(() => {
+          $('tap').textContent = `Tap! ${Math.max(0, 6 - since()).toFixed(1)}`;
+          if (since() < 6) return;
+          const { taps } = mini;
+          $('tap').hidden = true;
+          verdict(false, `Time! You got to ${taps}.`);
+        });
+      }
+      $('num').textContent = ++mini.taps;
+      if (mini.taps >= 30) { $('tap').hidden = true; verdict(true, '30 taps. Those are fast fingers!'); }
+    },
     quit: () => showPop({ type: 'quit' }),
     again: () => { state.game = null; state.past = []; draw(); scrollTo(0, 0); },
     cancel: closePop,
@@ -234,7 +352,7 @@
     },
     copy: async () => {
       const g = state.game;
-      const text = g.players.map((p, i) => `${p}: ${g.gifts.find(x => x.owner === i).name}`).join('\n');
+      const text = g.players.map((p, i) => `${p}: ${g.gifts.find(x => x.owner === i).name}${g.dares?.[i]?.prize ? ` (also won: ${g.dares[i].prize})` : ''}`).join('\n');
       try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copied'; }
       catch { $('copy').textContent = 'Copy was blocked'; }
     },
@@ -264,15 +382,23 @@
   document.addEventListener('change', e => {
     const { id, checked, value } = e.target;
     if (id === 'maxSteals') state.opts.maxSteals = Number(value);
-    if (id === 'shuffled' || id === 'finalSwap') state.opts[id] = checked;
+    if (id === 'shuffled' || id === 'finalSwap' || id === 'challenges') state.opts[id] = checked;
     save();
+  });
+
+  document.addEventListener('input', e => {
+    if (e.target.id === 'prizes') { state.prizes = e.target.value; save(); }
   });
 
   $('dlg').addEventListener('close', () => { pop = null; });
 
   /* ---- Start up ---- */
   const boot = kept => {
-    try { Object.assign(state, kept?.state ?? JSON.parse(localStorage.getItem(KEY))); } catch { /* start fresh */ }
+    try {
+      const old = kept?.state ?? JSON.parse(localStorage.getItem(KEY));
+      // Saves from before a setting existed still get its default.
+      if (old) state = { ...state, ...old, opts: { ...state.opts, ...old.opts } };
+    } catch { /* start fresh */ }
     draw();
     if (kept?.guest && $('guest')) $('guest').value = kept.guest;
     if (kept?.pop) showPop(kept.pop);
